@@ -89,7 +89,7 @@ const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
 
 const WALLS = ['#e9c48f', '#f3e3c2', '#d99a5b', '#c9d8d2', '#e8a48a'], DOORS = ['#f0561d', '#1f8a70', '#2f6fb3', '#a3202c'];
 function house(id, lit = 1) { // الأصل عند منتصف القاعدة
-  const h = hash(id), wall = WALLS[h % 5], door = DOORS[(h >> 3) % 4], kind = (h >> 6) % 3;
+  const h = hash(id), wall = WALLS[h % 5], door = DOORS[(h >>> 3) % 4], kind = (h >>> 6) % 3;
   if (kind === 0) { box(-72, -92, 144, 92, 4, wall); for (let i = 0; i < 6; i++) box(-72 + i * 25.6, -106, 16, 18, 2, wall); }
   if (kind === 1) { box(-72, -88, 144, 88, 4, wall); x.fillStyle = door; x.beginPath(); x.arc(0, -88, 44, Math.PI, 0); x.fill(); dot(0, -136, 6, '#ffc23d'); }
   if (kind === 2) { box(-72, -78, 144, 78, 4, wall); box(-72, -136, 84, 62, 4, wall); box(-80, -142, 100, 10, 3, door); box(6, -84, 74, 9, 3, door); }
