@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: parley
+    runtime: node
+    plan: free
+    branch: claude/gallant-archimedes-8lbt37
+    rootDir: meet
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
