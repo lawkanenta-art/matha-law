@@ -1,0 +1,7 @@
+require('./t.cjs')(async(p)=>{await p.evaluate(()=>{__hold=false;__g.R.shadowMap.enabled=false;const f=window.__pending;f&&requestAnimationFrame(f)});
+ const b=await p.locator('#play').boundingBox();await p.touchscreen.tap(b.x+20,b.y+20);await p.waitForTimeout(800);
+ const st=()=>p.evaluate(()=>({x:+__g.P.x.toFixed(2),z:+__g.P.z.toFixed(2),yaw:+__g.P.yaw.toFixed(2),light:__g.P.light,cr:__g.P.crouch,mode:__g.mode,audio:__g.S.c?.state}));console.log('start',await st());
+ const c=await p.context().newCDPSession(p);const t=(type,pts)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:pts});
+ await t('touchStart',[{x:180,y:320,id:1}]);await t('touchMove',[{x:180,y:270,id:1}]);await t('touchStart',[{x:180,y:270,id:1},{x:650,y:200,id:2}]);for(let i=1;i<9;i++){await t('touchMove',[{x:180,y:270,id:1},{x:650+i*12,y:200,id:2}]);await p.waitForTimeout(120)}await t('touchEnd',[]);console.log('walk+look',await st());
+ for(const id of['bl','bc']){const q=await p.locator('#'+id).boundingBox();await p.touchscreen.tap(q.x+20,q.y+20);await p.waitForTimeout(150)}console.log('torch+crouch',await st());
+ console.log('back',await p.evaluate(()=>onBack()),(await st()).mode,await p.evaluate(()=>onBack()),(await st()).mode);await p.evaluate(()=>onAppPause());await p.waitForTimeout(200);console.log('bg',await st());await p.evaluate(()=>{onAppResume();document.getElementById('pq').click()});await p.waitForTimeout(300);console.log('menu',await st(),'back@menu',await p.evaluate(()=>onBack()))},8340)
