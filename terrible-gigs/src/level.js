@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import {LITE,flatten,toLite} from './lite.js';
 export const C=1.5,RH=3.2,DH=2.5;export let W=18,H=12,NAMES={};let MAP=[],STYLE={},DOORS=[];
 const run=s=>s.split(' ').map(t=>t[0].repeat(+t.slice(1))).join('');const rows=(...a)=>a.flatMap(([n,s])=>Array(n).fill(run(s)));
 const PI=Math.PI;
@@ -101,8 +102,8 @@ export function buildLevel(scene,mats,models,rng,job){use(job);const J=JOBS[job]
   // ---- furniture: everything faces +z at rotation 0
   const M={},col=(c,r=.75,m=0)=>M[c+'_'+r+'_'+m]??=new T.MeshStandardMaterial({color:c,roughness:r,metalness:m,envMapIntensity:m?1.5:.5});L.col=col;
   const grp=(x,z,r,w,d,h)=>{const g=new T.Group();g.position.set(x,0,z);g.rotation.y=r;L.group.add(g);if(w){const s=Math.abs(Math.sin(r))>.7;rect(x,z,s?d:w,s?w:d,h)}return g};
-  const rb=(g,w,h,d,x,y,z,m,r=.03)=>{const o=new T.Mesh(new RoundedBoxGeometry(w,h,d,2,Math.min(r,w/2.1,h/2.1,d/2.1)),m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;g.add(o);return o};
-  const cy=(g,a,b,h,x,y,z,m,n=18)=>{const o=new T.Mesh(new T.CylinderGeometry(a,b,h,n),m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;g.add(o);return o};
+  const rb=(g,w,h,d,x,y,z,m,r=.03)=>{const o=new T.Mesh(LITE?(Math.min(w,h,d)>.11&&Math.max(w,h,d)>.3?new RoundedBoxGeometry(w,h,d,1,Math.min(r,w/2.1,h/2.1,d/2.1)):new T.BoxGeometry(w,h,d)):new RoundedBoxGeometry(w,h,d,2,Math.min(r,w/2.1,h/2.1,d/2.1)),m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;g.add(o);return o};
+  const cy=(g,a,b,h,x,y,z,m,n=18)=>{const o=new T.Mesh(new T.CylinderGeometry(a,b,h,LITE?Math.max(6,Math.min(n,Math.max(a,b)>.1?14:7)):n),m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;g.add(o);return o};
   const wd=col(0x7a4a2a,.6),wd2=col(0x4a2c1a,.6),white=col(0xe4e0d6,.35),steel=col(0xa8adb0,.3,.8),dark=col(0x1c1d20,.45),cream=col(0xd8c8a0,.6);
   const text=(t,sub,w,h,bg,fg)=>{const c=document.createElement('canvas');c.width=512;c.height=512*h/w|0;const q=c.getContext('2d'),H_=c.height;q.fillStyle=bg;q.fillRect(0,0,512,H_);q.strokeStyle=fg;q.lineWidth=7;q.strokeRect(20,20,472,H_-40);q.fillStyle=fg;q.textAlign='center';const a=t.split('\n'),b=sub?sub.split('\n'):[];let fs=112;const fit=(l,f)=>{q.font=`700 ${f}px Tj,sans-serif`;return Math.max(...l.map(x=>q.measureText(x).width))};while(fit(a,fs)>430&&fs>30)fs-=3;let f2=44;while(b.length&&fit(b,f2)>430&&f2>18)f2-=2;const tot=a.length*fs*.98+(b.length?b.length*f2*1.15+24:0);let y=(H_-tot)/2+fs*.8;q.font=`700 ${fs}px Tj,sans-serif`;for(const l of a){q.fillText(l,256,y);y+=fs*.98}y+=f2-fs*.8+24;q.font=`400 ${f2}px Tj,sans-serif`;for(const l of b){q.fillText(l,256,y);y+=f2*1.15}const tx=new T.CanvasTexture(c);tx.colorSpace=T.SRGBColorSpace;tx.anisotropy=4;L.tex.push(tx);return new T.MeshStandardMaterial({map:tx,roughness:.8})};L.tex=[];
   const PB=[['#efe3c8','#8c2f24'],['#24405f','#f3dfa6'],['#d9a63c','#2a2018'],['#3e6b50','#f4ecd4'],['#8c2f3c','#f6e6c6']];let pn=0;
@@ -150,6 +151,11 @@ export function buildLevel(scene,mats,models,rng,job){use(job);const J=JOBS[job]
   const spot=()=>{for(;;){const x=rng()*W*C,z=rng()*H*C;if(wallNear(x,z)<.16)continue;if(rng()>.3&&wallNear(x,z)>.8)continue;return[x,z]}};
   const pg=new T.PlaneGeometry(.21,.3,1,3);pg.rotateX(-PI/2);{const p=pg.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,Math.abs(p.getZ(i))*.06);pg.computeVertexNormals()}
   inst(pg,mats.paper,60,o=>{const[x,z]=spot();o.position.set(x,.006+rng()*.004,z);o.rotation.set(0,rng()*6.3,0)});
+  // join everything that stands still, room by room; L.cells lists what to hide when its room is out of sight
+  L.pack=()=>{const keep=new Set([...L.doors.map(d=>d.obj),...L.radios.map(r=>r.obj)]),shell=o=>o.parent==L.group&&o.isMesh&&!o.isInstancedMesh&&!o.matrixAutoUpdate;const at=o=>regionAt(o.position.x,o.position.z);
+    for(const o of L.group.children)if(shell(o))o.material=toLite(o.material);for(const o of keep)o.traverse(m=>{if(m.material)m.material=toLite(m.material)});
+    L.cells=flatten(L.group,o=>keep.has(o)||shell(o),at);L.group.traverse(o=>{if(o.isInstancedMesh)o.material=toLite(o.material)});
+    const has=new Set(L.cells.map(c=>c[0]));for(const o of L.group.children)if(!has.has(o)&&!keep.has(o)&&o.matrixAutoUpdate&&!o.isInstancedMesh)L.cells.push([o,at(o)])};
   // navigation grid, .25 m
   const N=.25,NW=Math.round(W*C/N),NH=Math.round(H*C/N);const nav=new Uint8Array(NW*NH);
   L.rebuild=()=>{const R=L.rects.concat(L.doors.filter(d=>d.lock).map(d=>d.rect));for(let j=0;j<NH;j++)for(let i=0;i<NW;i++){const x=(i+.5)*N,z=(j+.5)*N;let b=0;for(const r of R){const dx=Math.max(r.x0-x,0,x-r.x1),dz=Math.max(r.z0-z,0,z-r.z1),d=Math.hypot(dx,dz);if(d<.33){b=1;break}if(d<.55)b=2}nav[j*NW+i]=b}

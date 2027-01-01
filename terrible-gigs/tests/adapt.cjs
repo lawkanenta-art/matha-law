@@ -1,0 +1,4 @@
+// real-time loop on a deliberately slow renderer: resolution must step down, be remembered, and the mode switch must survive a reload
+require('./t.cjs')(async p=>{const st=()=>p.evaluate(()=>({mode:__g.mode,ms:Math.round(__g.ms||0),canvas:__g.R.domElement.width+'x'+__g.R.domElement.height,shadows:__g.R.shadowMap.enabled,lowFur:__g.lowFur,cfg:localStorage.getItem('tg')}));
+ await p.evaluate(()=>{document.getElementById('j0').click();__g.begin();__hold=false;const f=window.__pending;f&&requestAnimationFrame(f)});console.log('start',await st());await p.waitForTimeout(32000);console.log('after 32s',await st());
+ await p.evaluate(()=>onBack());await p.evaluate(()=>{document.querySelectorAll('#q button')[1].click()});await p.waitForTimeout(1500);await p.waitForFunction(()=>window.__g&&__g.mode=='menu',null,{timeout:60000});console.log('medium',await st());},8450)

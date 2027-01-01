@@ -9,7 +9,7 @@ export class Sound{
     const ws=c.createWaveShaper(),cv=new Float32Array(1024);for(let i=0;i<1024;i++)cv[i]=Math.tanh((i/512-1)*5);ws.curve=cv;this.curve=cv;
     this.ambient()}
   noise(loop){const s=this.c.createBufferSource();s.buffer=this.n;s.loop=!!loop;s.playbackRate.value=.9+Math.random()*.2;return s}
-  out(pos,g=1,wet=.35,dist=1.6){const c=this.c,G=c.createGain();G.gain.value=g;let e=G;if(pos){const p=c.createPanner();p.panningModel='HRTF';p.distanceModel='inverse';p.refDistance=dist;p.rolloffFactor=1.25;p.positionX.value=pos.x;p.positionY.value=pos.y??1.4;p.positionZ.value=pos.z;G.connect(p);e=p;G.pan=p}e.connect(this.master);const w=c.createGain();w.gain.value=wet;e.connect(w).connect(this.rev);return G}
+  out(pos,g=1,wet=.35,dist=1.6){const c=this.c,G=c.createGain();G.gain.value=g;let e=G;if(pos){const p=c.createPanner();p.panningModel=this.lite?'equalpower':'HRTF';p.distanceModel='inverse';p.refDistance=dist;p.rolloffFactor=1.25;p.positionX.value=pos.x;p.positionY.value=pos.y??1.4;p.positionZ.value=pos.z;G.connect(p);e=p;G.pan=p}e.connect(this.master);const w=c.createGain();w.gain.value=wet;e.connect(w).connect(this.rev);return G}
   env(p,t,pts){p.cancelScheduledValues(t);p.setValueAtTime(pts[0][1],t+pts[0][0]);for(const[a,v]of pts.slice(1))p.linearRampToValueAtTime(v,t+a)}
   filt(type,f,q=1){const b=this.c.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;return b}
   burst(o,type,f,q,g,a,d,delay=0){const t=this.c.currentTime+delay,s=this.noise(),b=this.filt(type,f,q),G=this.c.createGain();G.gain.setValueAtTime(0,t);G.gain.linearRampToValueAtTime(g,t+a);G.gain.exponentialRampToValueAtTime(.0001,t+a+d);s.connect(b).connect(G).connect(o);s.start(t,Math.random()*2);s.stop(t+a+d+.05);return b}
