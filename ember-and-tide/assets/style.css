@@ -1,0 +1,57 @@
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#171a2b;color:#f3ead9;font-family:sans-serif;font-size:16px}
+body{background:radial-gradient(circle at 50% 38%,#2b3050 0,#171a2b 70%)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0}
+button:focus-visible{outline:3px solid #f3ead9;outline-offset:2px}
+.screen{position:absolute;top:0;left:0;right:0;bottom:0;max-width:560px;margin:auto;display:flex;flex-direction:column}
+svg{display:block;width:100%;height:auto}
+#menu{align-items:center;justify-content:center;padding:20px 28px;text-align:center;overflow:auto}
+#logo{width:min(56vw,26vh);margin-bottom:10px}
+h1{font:700 44px/1 serif;margin:0}h1 i{color:#ff8a3d;font-weight:400}
+.tag{color:#b9b8cc;margin:10px 0 24px}
+.opt{width:100%;max-width:340px;display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.seg{display:flex;background:#0f1120;border-radius:10px;padding:4px;width:212px}
+.seg button{flex:1;height:44px;border-radius:7px;color:#b9b8cc}
+.seg .on{background:#f3ead9;color:#171a2b;font-weight:700}
+.main{width:100%;max-width:340px;height:58px;border-radius:12px;background:#ff8a3d;color:#22140a;font-weight:700;font-size:19px;margin-top:14px}
+.main:active,.small:active{transform:translateY(2px)}
+.plain{min-height:48px;padding:0 14px;color:#d6d3e2}
+.small{height:44px;padding:0 20px;border-radius:10px;background:#f3ead9;color:#171a2b;font-weight:700}
+#record{color:#9a9ab3;margin:4px 0 0;font-size:14px}
+header{display:flex;justify-content:space-between;align-items:center;padding:4px 6px}
+#dir{font-size:14px;color:#b9b8cc}
+#rivals{display:flex;justify-content:center;padding:0 8px}
+.rival{flex:1;max-width:170px;margin:0 4px;padding:10px 6px;border-radius:14px;background:#0f1120;border:2px solid transparent;text-align:center}
+.rival.active{border-color:#f3ead9}
+.rival b{display:block;font:700 18px serif}
+.mini{display:flex;justify-content:center;height:38px;margin:7px 0 4px;padding-left:14px}
+.mini div{width:25px;margin-left:-14px;flex:none}
+.rival small{font-size:13px;color:#c9c7d8}.rival.low small{color:#ffb27d;font-weight:700}
+#centre{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+#deck,#pile{width:min(27vw,15.5vh,130px);margin:0 11px;position:relative}
+#deck.hint{animation:bob 1.1s infinite}
+@keyframes bob{50%{transform:translateY(-7px)}}
+#now{text-align:center;height:30px;display:flex;justify-content:center;align-items:center;font-weight:700}
+#now svg{width:24px;margin-right:8px}
+#status{text-align:center;min-height:42px;margin:4px 16px;line-height:1.3;color:#dcd9e8;display:flex;align-items:center;justify-content:center}
+#me{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 16px}
+#sparks{font-size:14px;color:#c9c7d8;display:flex;align-items:center}
+.sp{width:13px;height:13px;transform:rotate(45deg);border:2px solid #ffd479;margin-right:9px;display:inline-block}.sp.on{background:#ffd479}
+.rival .sp{width:8px;height:8px;margin:0 3px}
+#hand{position:relative;margin:14px 10px 16px;flex:none}
+#hand button{position:absolute;transition:left .2s,top .2s;filter:brightness(.5)}
+#hand button.ok{filter:none;margin-top:-10px}
+#hand button.sparky svg{filter:drop-shadow(0 0 5px #ffd479)}
+#hand button.no{animation:no .25s}
+@keyframes no{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.fly{position:fixed;z-index:20;pointer-events:none;transition:transform .3s ease-out;transform-origin:0 0}
+#sheet{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(10,11,22,.78);display:flex;align-items:center;justify-content:center;padding:18px;z-index:30}
+#box{background:#262a45;border-radius:18px;padding:22px;width:100%;max-width:420px;max-height:92vh;overflow:auto;text-align:center}
+#box h2{font:700 28px serif;margin:0 0 12px}#box p{line-height:1.45;margin:0 0 12px}
+.els{display:flex;flex-wrap:wrap;margin:0 -5px}
+.els button{width:calc(50% - 10px);margin:5px;padding:14px;border-radius:12px;color:#171a2b;font-weight:700}
+.els svg{width:52px;margin:0 auto 6px}
+.rule{display:flex;align-items:center;text-align:left;margin-bottom:10px;line-height:1.35;font-size:15px}
+.rule div{width:46px;flex:none;margin-right:14px}
+@media (prefers-reduced-motion:reduce){#deck.hint,#hand button.no{animation:none}}

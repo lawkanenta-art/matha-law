@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Ember &amp; Tide</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<section id="menu" class="screen">
+  <div id="logo"></div>
+  <h1>Ember <i>&amp;</i> Tide</h1>
+  <p class="tag">Match the element. Empty your hand.</p>
+  <div class="opt"><span>Rivals</span><div class="seg" id="optCount"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
+  <div class="opt"><span>Skill</span><div class="seg" id="optSkill"><button data-v="calm">Calm</button><button data-v="sharp">Sharp</button></div></div>
+  <div class="opt"><span>Sound</span><div class="seg" id="optSound"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+  <button class="main" id="start">Deal the cards</button>
+  <button class="plain" id="how">How to play</button>
+  <p id="record"></p>
+</section>
+<section id="table" class="screen" hidden>
+  <header><button class="plain" id="quit">Menu</button><div id="dir"></div><button class="plain" id="help">Rules</button></header>
+  <div id="rivals"></div>
+  <div id="centre"><button id="deck" aria-label="Draw a card"></button><div id="pile"></div></div>
+  <div id="now"></div>
+  <p id="status" aria-live="polite"></p>
+  <div id="me"><span id="sparks"></span><button id="keep" class="small" hidden>Keep it</button></div>
+  <div id="hand"></div>
+</section>
+<div id="sheet" hidden><div id="box"></div></div>
+<script src="engine.js"></script><script src="art.js"></script><script src="game.js"></script>
+</body></html>
