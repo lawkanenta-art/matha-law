@@ -206,7 +206,8 @@ async function toggleScreen() {
     setTrack("screen", null);
     return changed();
   }
-  if (!navigator.mediaDevices?.getDisplayMedia) return toast("This browser can't share its screen. Try a computer.");
+  // Android browsers may offer this and then always refuse.
+  if (!navigator.mediaDevices?.getDisplayMedia || /Android/.test(navigator.userAgent)) return toast("Phones can't share their screen here. Use a computer.");
   try {
     const s = await navigator.mediaDevices.getDisplayMedia({ video: true });
     if (!inMeeting) return s.getTracks().forEach((t) => t.stop());

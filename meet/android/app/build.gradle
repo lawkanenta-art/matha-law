@@ -1,0 +1,33 @@
+plugins { id "com.android.application" }
+
+android {
+    namespace "app.parley.meet"
+    compileSdk 35
+    buildToolsVersion "35.0.0"
+    defaultConfig {
+        applicationId "app.parley.meet"
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName "1.0"
+        // -PserverUrl=https://... builds an app that skips the address screen.
+        resValue "string", "server_url", findProperty("serverUrl") ?: ""
+    }
+    signingConfigs {
+        release {
+            if (findProperty("keystore")) {
+                storeFile file(keystore)
+                storePassword keystorePassword
+                keyAlias "parley"
+                keyPassword keystorePassword
+            }
+        }
+    }
+    buildTypes {
+        release { if (findProperty("keystore")) signingConfig signingConfigs.release }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

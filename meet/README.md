@@ -18,6 +18,17 @@ Browsers only allow the camera and microphone on `localhost` or over HTTPS, so p
 
 Meetings live in memory on one server process. They end when the server restarts, or ten minutes after everyone leaves. Chat is not stored.
 
+## Android app
+
+`android/` is a small app that shows the site full screen. It asks for the server's address the first time it opens. To change it later, hold the app icon and choose "Change address".
+
+```sh
+cd android
+./gradlew assembleRelease -Pkeystore=/path/to/key.jks -PkeystorePassword=...
+```
+
+Add `-PserverUrl=https://your-site` to build in the address. The keystore needs a key named `parley`. An update installs over an older version only if both were signed with the same key.
+
 ## Settings
 
 | Variable | Purpose |

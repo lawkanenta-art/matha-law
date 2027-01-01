@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Parley</string>
+    <string name="change_address">Change address</string>
+    <string name="setup_title">Connect to your meeting site</string>
+    <string name="setup_text">Enter the web address where your Parley server runs. You only do this once.</string>
+    <string name="setup_hint">https://example.onrender.com</string>
+    <string name="address_label">Web address</string>
+    <string name="connect">Connect</string>
+    <string name="connecting">Connecting…</string>
+    <string name="bad_address">Enter an address that starts with https://</string>
+    <string name="unreachable">Couldn\'t find a Parley server at that address. Check it and your connection. A sleeping server can take a minute to wake.</string>
+    <string name="crashed">The meeting page keeps crashing. Update Android System WebView in the Play Store, then try again.</string>
+    <string name="leave_title">Leave the meeting?</string>
+    <string name="leave">Leave</string>
+    <string name="stay">Stay</string>
+    <color name="bg">#12151A</color>
+    <color name="tile">#1D2229</color>
+    <color name="line">#333B46</color>
+    <color name="text">#E9EDF1</color>
+    <color name="dim">#A3ADB9</color>
+    <color name="mint">#62D2B5</color>
+    <color name="mint_ink">#08261E</color>
+    <color name="error">#FFA3A5</color>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:colorAccent">@color/mint</item>
+    </style>
+</resources>

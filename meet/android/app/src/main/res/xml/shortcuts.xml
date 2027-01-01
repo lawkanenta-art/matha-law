@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="address" android:icon="@mipmap/icon" android:shortcutShortLabel="@string/change_address">
+        <intent android:action="app.parley.meet.CHANGE_ADDRESS" android:targetPackage="app.parley.meet" android:targetClass="app.parley.meet.MainActivity" />
+    </shortcut>
+</shortcuts>
