@@ -1,0 +1,14 @@
+{
+  "name": "hushabye",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --target=chrome90 --outfile=www/game.js",
+    "apk": "npm run build && ./apk.sh"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
