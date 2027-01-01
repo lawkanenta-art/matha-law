@@ -2,7 +2,7 @@
   "name": "parley",
   "version": "1.0.0",
   "private": true,
-  "description": "Video meetings with an AI participant",
+  "description": "Video meetings in the browser",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -13,7 +13,6 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0",
     "ws": "^8.23.4"
   }
 }

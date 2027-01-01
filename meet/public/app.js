@@ -1,5 +1,4 @@
 import { Mesh } from "./mesh.js";
-import { Listener, Speaker } from "./voice.js";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -29,7 +28,7 @@ const initial = (name) => ([...name.trim()][0] || "?").toUpperCase();
 
 // ---- state
 
-let config = { aiName: "Claude", iceServers: [] };
+let config = { iceServers: [] };
 let room = null;
 let ws = null;
 let self = null;
@@ -41,14 +40,12 @@ let connectedOnce = false;
 let startedAt = 0;
 let people = [];
 let panel = null;
-let speakingAloud = false;
 let mesh = null;
 
-const on = { mic: true, cam: true, screen: false, cc: true, voice: true };
+const on = { mic: true, cam: true, screen: false };
 const tracks = { mic: null, cam: null, screen: null };
 const tiles = new Map();
 const remote = new Map(); // participant id -> { mic, cam, screen } streams
-const bubbles = new Map(); // AI message id -> text element
 
 // ---- screens
 
@@ -79,7 +76,7 @@ async function route() {
   try {
     if ((await fetch(`/api/meetings/${id}`)).status === 404) return ended("This meeting has ended or the ID is wrong", false);
   } catch {}
-  if (on.cam) await setCam(true);
+  if (on.mic || on.cam) await startMedia();
 }
 
 function go(path) {
@@ -97,6 +94,29 @@ function ended(text, canRejoin = true) {
 
 // ---- local media
 
+const AUDIO = { echoCancellation: true, noiseSuppression: true };
+const VIDEO = { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } };
+
+/** Measures your own microphone, so you can see it is picking you up. */
+const meter = {
+  ctx: null,
+  listen(track) {
+    this.source?.disconnect();
+    this.source = null;
+    if (!track) return;
+    this.ctx ??= new AudioContext();
+    this.analyser ??= new AnalyserNode(this.ctx, { fftSize: 512 });
+    this.samples ??= new Float32Array(512);
+    this.source = this.ctx.createMediaStreamSource(new MediaStream([track]));
+    this.source.connect(this.analyser);
+  },
+  level() {
+    if (!this.source) return 0;
+    this.analyser.getFloatTimeDomainData(this.samples);
+    return Math.max(...this.samples);
+  },
+};
+
 const mediaError = (e, what) =>
   e?.name === "NotAllowedError"
     ? `${what} access is blocked. Allow it in your browser settings.`
@@ -111,11 +131,55 @@ function setTrack(lane, track) {
     old.stop();
   }
   tracks[lane] = track;
+  // The device was unplugged, or the browser took it back.
+  if (track && lane === "mic") track.onended = () => (setTrack("mic", null), setMic(false));
+  if (track && lane === "cam") track.onended = () => setCam(false);
+  if (lane === "mic") meter.listen(track);
   mesh?.setTrack(lane, track);
 }
 
 // Each lane counts its requests, so a slow permission prompt can't undo a later tap.
 const requests = { mic: 0, cam: 0 };
+
+/** Ask for both at once, so people see a single permission prompt. */
+async function startMedia() {
+  if (on.mic && on.cam) {
+    const mic = ++requests.mic;
+    const cam = ++requests.cam;
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: AUDIO, video: VIDEO });
+      if (mic === requests.mic) setTrack("mic", s.getAudioTracks()[0]);
+      else s.getAudioTracks()[0].stop();
+      if (cam === requests.cam) setTrack("cam", s.getVideoTracks()[0]);
+      else s.getVideoTracks()[0].stop();
+      return changed();
+    } catch {
+      // One of them is missing or blocked: try each alone.
+      if (mic !== requests.mic || cam !== requests.cam) return;
+    }
+  }
+  if (on.mic) await setMic(true);
+  if (on.cam) await setCam(true);
+}
+
+/** Muting only silences the track, so unmuting is instant. */
+async function setMic(want) {
+  const req = ++requests.mic;
+  on.mic = want;
+  if (tracks.mic) tracks.mic.enabled = want;
+  else if (want) {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: AUDIO });
+      if (req !== requests.mic) return s.getTracks().forEach((t) => t.stop());
+      setTrack("mic", s.getAudioTracks()[0]);
+    } catch (e) {
+      if (req !== requests.mic) return;
+      on.mic = false;
+      toast(mediaError(e, "Microphone"), true);
+    }
+  }
+  changed();
+}
 
 async function setCam(want) {
   const req = ++requests.cam;
@@ -123,12 +187,9 @@ async function setCam(want) {
   if (!want) setTrack("cam", null);
   else {
     try {
-      const s = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
-      });
+      const s = await navigator.mediaDevices.getUserMedia({ video: VIDEO });
       if (req !== requests.cam) return s.getTracks().forEach((t) => t.stop());
       const track = s.getVideoTracks()[0];
-      track.onended = () => setCam(false);
       setTrack("cam", track);
     } catch (e) {
       if (req !== requests.cam) return;
@@ -137,32 +198,6 @@ async function setCam(want) {
     }
   }
   changed();
-}
-
-/**
- * The microphone is only captured when there is another person to send it to.
- * Alone with the AI, speech recognition needs the mic to itself on some phones.
- */
-async function syncMic() {
-  const need = inMeeting && on.mic && people.some((p) => p.id !== "ai" && p.id !== self);
-  listener.want(inMeeting && on.mic);
-  if (!need) {
-    requests.mic++;
-    return setTrack("mic", null);
-  }
-  if (tracks.mic) return;
-  const req = ++requests.mic;
-  try {
-    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-    if (req !== requests.mic) return s.getTracks().forEach((t) => t.stop());
-    setTrack("mic", s.getAudioTracks()[0]);
-  } catch (e) {
-    if (req !== requests.mic) return;
-    on.mic = false;
-    listener.want(false);
-    toast(mediaError(e, "Microphone"), true);
-    changed();
-  }
 }
 
 async function toggleScreen() {
@@ -197,51 +232,6 @@ function changed() {
   if (!inMeeting) return;
   send({ type: "state", state: { mic: on.mic, cam: on.cam, screen: on.screen } });
   drawPeople();
-}
-
-// ---- voice
-
-const listener = new Listener({
-  lang: "en-US",
-  onInterim(text) {
-    tiles.get(self)?.root.classList.toggle("speaking", !!text);
-    if (text) caption("You", text);
-  },
-  onFinal(text) {
-    caption("You", text);
-    say(text, "voice");
-  },
-  onFail() {
-    toast("Speech recognition isn't available here. Use chat to talk to " + config.aiName + ".", true);
-  },
-});
-
-const speaker = new Speaker({
-  lang: "en-US",
-  onSpeaking(active) {
-    speakingAloud = active;
-    listener.pause(active);
-    drawPeople();
-  },
-});
-
-function setLanguage(lang) {
-  listener.setLang(lang);
-  speaker.lang = lang;
-  store.set("parley.lang", lang);
-}
-
-let captionTimer = 0;
-function caption(who, text) {
-  const box = $("#captions");
-  clearTimeout(captionTimer);
-  if (!on.cc || !text) return box.replaceChildren();
-  const p = box.firstChild || el("p");
-  const line = el("span", "", text.length > 180 ? "…" + text.slice(-180) : text);
-  line.dir = "auto";
-  p.replaceChildren(el("b", "", who), line);
-  if (!p.parentNode) box.append(p);
-  captionTimer = setTimeout(() => box.replaceChildren(), 6000);
 }
 
 // ---- connection
@@ -293,26 +283,6 @@ function receive(m) {
       break;
     case "message":
       addMessage(m, m.from === self);
-      if (m.from !== self) caption(m.name, m.text);
-      break;
-    case "ai-start":
-      bubbles.set(m.id, addMessage({ ...m, text: "" }, false));
-      break;
-    case "ai-delta": {
-      const b = bubbles.get(m.id);
-      if (!b) break;
-      b.textContent += m.text;
-      scrollChat();
-      caption(config.aiName, b.textContent);
-      speaker.push(m.text);
-      break;
-    }
-    case "ai-end":
-      if (m.discard) {
-        bubbles.get(m.id)?.closest("li").remove();
-        speaker.stop();
-      } else speaker.flush();
-      bubbles.delete(m.id);
       break;
     case "notice":
       toast(m.text, m.error);
@@ -327,23 +297,15 @@ function receive(m) {
 }
 
 function onRoster(next) {
-  const swapped = people.length && next.find((p) => p.id === "ai").role !== people.find((p) => p.id === "ai").role;
   people = next;
   const ids = new Set(people.map((p) => p.id));
   for (const id of [...mesh.peers.keys()]) if (!ids.has(id)) mesh.close(id);
   for (const id of [...remote.keys()]) if (!ids.has(id)) remote.delete(id);
-  if (swapped) {
-    speaker.stop();
-    caption("", "");
-    toast("Roles updated");
-  }
-  syncMic();
   drawPeople();
 }
 
-function say(text, via) {
-  speaker.stop();
-  if (!send({ type: "say", text, via })) {
+function say(text) {
+  if (!send({ type: "say", text })) {
     toast("You're offline. Your message wasn't sent.", true);
     return false;
   }
@@ -356,12 +318,10 @@ const LABELS = {
   mic: ["Mute microphone", "Unmute microphone"],
   cam: ["Turn off camera", "Turn on camera"],
   screen: ["Stop sharing your screen", "Share your screen"],
-  cc: ["Hide captions", "Show captions"],
-  voice: ["Mute AI voice", "Unmute AI voice"],
   chat: ["Close chat", "Open chat"],
   people: ["Close participants", "Show participants"],
 };
-const HAS_OFF_ICON = new Set(["mic", "cam", "voice"]);
+const HAS_OFF_ICON = new Set(["mic", "cam"]);
 
 function drawControls() {
   for (const b of $$("[data-act]")) {
@@ -376,7 +336,6 @@ function drawControls() {
     }
     b.title = LABELS[act][active ? 0 : 1];
     b.setAttribute("aria-label", b.title);
-    if (b.classList.contains("mini")) b.setAttribute("aria-pressed", String(active));
     b.classList.toggle("off", (act === "mic" || act === "cam") && !active);
     b.classList.toggle("active", (act === "screen" || act === "chat" || act === "people") && active);
   }
@@ -397,16 +356,15 @@ function makeTile(id) {
   const root = el("article", "tile");
   const video = el("video");
   video.autoplay = video.muted = video.playsInline = true;
-  const face = el("div");
+  const face = el("div", "avatar");
   const tag = el("div", "nametag");
   const who = el("span", "who");
-  const role = el("span", "role");
   const muted = icon("mic-off");
-  tag.append(muted, who, role);
+  tag.append(muted, who);
   root.append(face, video, tag);
-  const t = { root, video, face, who, role, muted, status: null, audio: null };
+  const t = { root, video, face, who, muted, audio: null };
   if (id === self) video.classList.add("mirror");
-  else if (id !== "ai") {
+  else {
     t.audio = el("audio");
     t.audio.autoplay = true;
     root.append(t.audio);
@@ -415,35 +373,6 @@ function makeTile(id) {
   tiles.set(id, t);
   return t;
 }
-
-function drawFace(t, p) {
-  const key = p.role === "ai" ? "orb" : initial(p.name);
-  if (t.faceKey === key) return;
-  t.faceKey = key;
-  const face = key === "orb" ? el("div", "orb") : el("div", "avatar", key);
-  if (key === "orb") face.append(el("i"), el("i"), el("i"));
-  t.face.replaceWith(face);
-  t.face = face;
-}
-
-function drawStatus(t, p) {
-  // What the AI is doing. While it talks, the label becomes a button to cut in.
-  const status = speakingAloud ? "speaking" : p.status;
-  const key = speakingAloud ? "stop" : status === "listening" ? "" : status;
-  t.root.classList.toggle("is-speaking", status === "speaking");
-  t.root.classList.toggle("is-thinking", status === "thinking");
-  t.root.classList.toggle("speaking", status === "speaking");
-  if (t.statusKey === key) return;
-  t.statusKey = key;
-  t.status?.remove();
-  t.status = null;
-  if (!key) return;
-  t.status = key === "stop" ? el("button", "status", "Interrupt") : el("span", "status", status === "thinking" ? "Thinking…" : "Speaking");
-  if (key === "stop") t.status.onclick = () => speaker.stop();
-  t.root.append(t.status);
-}
-
-const roleName = (role) => (role === "ai" ? "AI" : "Human");
 
 function drawPeople() {
   if (!inMeeting || !self) return;
@@ -456,22 +385,13 @@ function drawPeople() {
     const state = mine ? on : p;
     const media = remote.get(p.id);
     t.who.textContent = mine ? `${p.name} (you)` : p.name;
-    const label = roleName(p.role);
-    if (t.role.textContent !== label) {
-      const first = !t.role.textContent;
-      t.role.textContent = label;
-      t.role.className = `role ${p.role}`;
-      if (!first) requestAnimationFrame(() => t.role.classList.add("changed"));
-    }
-    t.muted.toggleAttribute("hidden", !!state.mic);
     t.muted.style.display = state.mic ? "none" : "";
     t.root.classList.toggle("offline", p.online === false);
-    drawFace(t, p);
+    t.face.textContent = initial(p.name);
     const source = !state.cam ? null : mine ? tracks.cam : media?.cam;
     attach(t.video, source);
     t.video.hidden = !source;
     if (t.audio) attach(t.audio, media?.mic);
-    if (p.id === "ai") drawStatus(t, p);
   }
 
   const sharer = people.find((p) => (p.id === self ? on.screen : p.screen));
@@ -483,24 +403,18 @@ function drawPeople() {
 
   const list = people.map((p) => {
     const li = el("li");
-    const a = el("span", `avatar ${p.role}`, p.role === "ai" ? "" : initial(p.name));
+    const a = el("span", "avatar", initial(p.name));
     a.setAttribute("aria-hidden", "true");
-    li.append(a, el("span", "who", p.id === self ? `${p.name} (you)` : p.name), el("span", `role ${p.role}`, roleName(p.role)));
+    li.append(a, el("span", "who", p.id === self ? `${p.name} (you)` : p.name));
     const state = p.id === self ? on : p;
-    li.append(icon(state.mic ? "mic" : "mic-off"));
-    if (p.id !== "ai") li.append(icon(state.cam ? "cam" : "cam-off"));
+    li.append(icon(state.mic ? "mic" : "mic-off"), icon(state.cam ? "cam" : "cam-off"));
     return li;
   });
   $("#people-list").replaceChildren(...list);
   $(".ctl .count").textContent = people.length;
 
-  const me = people.find((p) => p.id === self);
-  $("#draft").placeholder =
-    me?.role === "ai"
-      ? `Answer ${config.aiName} as the AI`
-      : people.length > 2
-        ? `Say “${config.aiName}” to ask the AI`
-        : `Message ${config.aiName}`;
+  $("#draft").placeholder = "Message everyone";
+  $("#alone").hidden = people.length > 1 || !!screen;
   layout();
 }
 
@@ -526,14 +440,13 @@ function addMessage(m, mine) {
   const meta = el("div", "meta");
   if (!mine) meta.append(el("b", "", m.name));
   const time = new Date(m.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  meta.append(el("span", "", m.via === "voice" ? `Spoken · ${time}` : time));
+  meta.append(el("span", "", time));
   const text = el("div", "text", m.text);
   text.dir = "auto";
   li.append(meta, text);
   $("#messages").append(li);
   scrollChat(mine);
   if (!mine && panel !== "chat") $(".ctl .dot").hidden = false;
-  return text;
 }
 
 function addNote(text) {
@@ -582,11 +495,10 @@ function enter() {
     },
   });
   for (const lane of ["mic", "cam", "screen"]) mesh.setTrack(lane, tracks[lane]);
-  speaker.unlock();
+  meter.ctx?.resume(); // needs a tap on some phones
   show("meeting");
   drawControls();
   connect();
-  if (!listener.supported) listener.onFail();
 }
 
 function teardown() {
@@ -598,14 +510,10 @@ function teardown() {
   old?.close();
   mesh?.closeAll();
   mesh = null;
-  listener.want(false);
-  speaker.stop();
-  caption("", "");
   stopMedia();
   on.screen = false;
   tiles.clear();
   remote.clear();
-  bubbles.clear();
   $("#tiles").replaceChildren();
   $("#toasts").replaceChildren();
   attach($("#stage-video"), null);
@@ -631,26 +539,12 @@ async function copyInvite() {
 }
 
 const ACTIONS = {
-  mic() {
-    on.mic = !on.mic;
-    if (inMeeting) syncMic();
-    changed();
-  },
+  mic: () => setMic(!on.mic),
   cam: () => setCam(!on.cam),
   screen: toggleScreen,
   chat: () => openPanel("chat"),
   people: () => openPanel("people"),
   leave: () => ended(""),
-  cc() {
-    on.cc = !on.cc;
-    if (!on.cc) caption("", "");
-    drawControls();
-  },
-  voice() {
-    on.voice = speaker.enabled = !on.voice;
-    if (!on.voice) speaker.stop();
-    drawControls();
-  },
 };
 
 document.addEventListener("click", (e) => {
@@ -698,15 +592,14 @@ $("#lobby-form").onsubmit = (e) => {
   enter();
 };
 $("#name").oninput = drawControls;
-$("#lang").onchange = (e) => setLanguage(e.target.value);
 
 $("#composer").onsubmit = (e) => {
   e.preventDefault();
   const text = $("#draft").value.trim();
-  if (text && say(text, "chat")) $("#draft").value = "";
+  if (text && say(text)) $("#draft").value = "";
 };
 
-$("#info").onclick = $("#copy").onclick = copyInvite;
+$("#info").onclick = $("#invite").onclick = $("#copy").onclick = copyInvite;
 $("#panel-close").onclick = () => openPanel(panel);
 $("#rejoin").onclick = route;
 $("#go-home").onclick = () => go("/");
@@ -720,27 +613,26 @@ addEventListener("pagehide", (e) => !e.persisted && inMeeting && send({ type: "l
 
 setInterval(() => {
   if (!inMeeting) return;
-  for (const p of people)
-    if (p.id !== self && p.id !== "ai") tiles.get(p.id)?.root.classList.toggle("speaking", p.mic && mesh.audioLevel(p.id) > 0.02);
+  const now = Date.now();
+  for (const p of people) {
+    const t = tiles.get(p.id);
+    if (!t) continue;
+    const talking = p.id === self ? on.mic && meter.level() > 0.04 : p.mic && mesh.audioLevel(p.id) > 0.02;
+    if (talking) t.spokeAt = now;
+    t.root.classList.toggle("speaking", now - (t.spokeAt || 0) < 400); // hold through the gaps between words
+  }
   if (startedAt) {
     const s = Math.floor((Date.now() - startedAt) / 1000);
     const h = Math.floor(s / 3600);
     const mm = Math.floor((s % 3600) / 60);
     $("#clock").textContent = `${h ? h + ":" + String(mm).padStart(2, "0") : mm}:${String(s % 60).padStart(2, "0")}`;
   }
-}, 250);
+}, 80);
 
 // ---- start
 
 $("#name").value = store.get("parley.name") || "";
-const options = [...$("#lang").options].map((o) => o.value);
-const saved = store.get("parley.lang");
-const guess = options.find((v) => v.split("-")[0] === navigator.language.split("-")[0]);
-$("#lang").value = options.includes(saved) ? saved : guess || "en-US";
-setLanguage($("#lang").value);
-
 try {
   config = await (await fetch("/api/config")).json();
-  $$("[data-ai-name]").forEach((e) => (e.textContent = config.aiName));
 } catch {}
 route();

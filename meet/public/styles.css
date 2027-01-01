@@ -18,7 +18,7 @@
 [hidden] { display: none !important; }
 html, body { height: 100%; }
 body { background: var(--bg); color: var(--text); overflow: hidden; -webkit-tap-highlight-color: transparent; }
-button, input, select { font: inherit; color: inherit; }
+button, input { font: inherit; color: inherit; }
 button { border: 0; background: none; cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
 .icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -42,12 +42,12 @@ h1 { font-size: clamp(30px, 8.5vw, 40px); line-height: 1.12; letter-spacing: -.0
 .primary:active, .secondary:active, .ctl:active { transform: scale(.96); }
 button:disabled { opacity: .55; cursor: default; }
 label { display: block; color: var(--dim); font-size: 14px; margin-bottom: 6px; }
-input, select { width: 100%; min-height: 52px; padding: 0 16px; border-radius: 14px; background: var(--tile); border: 1px solid var(--line); }
+input { width: 100%; min-height: 52px; padding: 0 16px; border-radius: 14px; background: var(--tile); border: 1px solid var(--line); }
 input::placeholder { color: #8490a0; }
 .join-form { margin-top: 20px; }
 .row { display: flex; gap: 10px; }
 .row input { min-width: 0; }
-#lobby-form input, #lobby-form select { margin-bottom: 14px; }
+#lobby-form input { margin-bottom: 14px; }
 #lobby-form .primary { width: 100%; margin-top: 4px; }
 .form-error { color: var(--red-soft); font-size: 15px; }
 .form-error:empty { display: none; }
@@ -62,9 +62,7 @@ input::placeholder { color: #8490a0; }
 .meeting-id .icon { width: 18px; height: 18px; color: var(--dim); }
 .meeting-id:hover, .mini:hover { background: var(--raised); }
 #clock { color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; }
-.spacer { flex: 1; }
 .mini { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: var(--text); }
-.mini[aria-pressed="false"] { color: var(--dim); }
 .body { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 0 12px; position: relative; }
 .floor { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; position: relative; }
 
@@ -79,23 +77,8 @@ video.mirror { transform: scaleX(-1); }
 .nametag { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); display: flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 9px; background: rgb(12 14 18 / .72); font-size: 14px; font-weight: 500; }
 .nametag .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nametag .icon { width: 16px; height: 16px; color: var(--red-soft); }
-.role { font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 6px; background: var(--raised); color: var(--text); transition: background .3s, color .3s; }
-.role.ai { background: var(--mint); color: var(--mint-ink); }
-.role.changed { animation: flip .5s var(--ease); }
 .avatar { width: clamp(56px, 34cqmin, 132px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: #3d4f63; font-size: clamp(22px, 13cqmin, 50px); font-weight: 600; }
 .preview .avatar { width: 92px; font-size: 36px; }
-.status { position: absolute; top: 10px; right: 10px; font-size: 13px; color: var(--dim); padding: 4px 10px; min-height: 28px; border-radius: 9px; background: rgb(12 14 18 / .5); }
-button.status { color: var(--text); background: var(--raised); min-height: 40px; padding: 0 14px; }
-
-/* the AI's presence */
-.orb { width: clamp(72px, 44cqmin, 170px); aspect-ratio: 1; position: relative; }
-.orb i { position: absolute; inset: 0; border-radius: 50%; }
-.orb i:nth-child(1) { background: var(--mint); opacity: .14; animation: breathe 4s ease-in-out infinite; }
-.orb i:nth-child(2) { inset: 13%; background: var(--mint); opacity: .22; animation: breathe 4s ease-in-out -1.3s infinite; }
-.orb i:nth-child(3) { inset: 27%; background: radial-gradient(circle at 34% 30%, #d4f7ec, var(--mint) 46%, #2d8fa0); animation: drift 9s linear infinite; }
-.is-speaking .orb i:nth-child(1) { animation: talk .9s ease-in-out infinite; }
-.is-speaking .orb i:nth-child(2) { animation: talk .9s ease-in-out -.35s infinite; }
-.is-thinking .orb i:nth-child(3) { animation: drift 1.4s linear infinite; }
 
 /* ---- shared screen */
 #stage { flex: 2.4; min-height: 0; position: relative; border-radius: 20px; overflow: hidden; background: #0a0c0f; animation: pop .35s var(--ease); }
@@ -103,10 +86,9 @@ button.status { color: var(--text); background: var(--raised); min-height: 40px;
 .floor.sharing #tiles { display: flex; flex: 1; overflow-x: auto; }
 .floor.sharing .tile { flex: 1 0 38%; }
 
-/* ---- captions */
-#captions { position: absolute; left: 50%; bottom: 54px; transform: translateX(-50%); width: min(94%, 640px); display: flex; justify-content: center; pointer-events: none; }
-#captions p { background: rgb(8 10 13 / .84); border-radius: 12px; padding: 8px 14px; font-size: 17px; line-height: 1.4; max-height: 5.8em; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; animation: fade .2s; }
-#captions b { color: var(--mint); font-size: 13px; }
+/* ---- waiting for others */
+#alone { position: absolute; left: 12px; right: 12px; bottom: 60px; display: flex; flex-direction: column; align-items: center; gap: 12px; animation: rise .35s var(--ease); }
+#alone p { background: rgb(12 14 18 / .72); padding: 6px 14px; border-radius: 10px; }
 
 /* ---- panel: a sheet on phones, a column on wide screens */
 #panel { position: fixed; inset: auto 0 0; height: min(72dvh, 620px); z-index: 5; background: var(--tile); border-radius: 22px 22px 0 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; animation: sheet .32s var(--ease); padding-bottom: env(safe-area-inset-bottom); }
@@ -114,7 +96,7 @@ button.status { color: var(--text); background: var(--raised); min-height: 40px;
 .panel-head h2 { font-size: 18px; font-weight: 600; outline: none; }
 #chat, #people { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #messages { list-style: none; padding: 6px 20px 14px; flex: 1; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; }
-#messages:empty::before { content: "Messages and spoken words appear here."; color: var(--dim); margin: auto; }
+#messages:empty::before { content: "No messages yet"; color: var(--dim); margin: auto; }
 #messages li { animation: rise .25s var(--ease); max-width: 88%; }
 #messages .meta { font-size: 13px; color: var(--dim); display: flex; gap: 8px; }
 #messages .meta b { color: var(--text); font-weight: 600; }
@@ -129,7 +111,6 @@ button.status { color: var(--text); background: var(--raised); min-height: 40px;
 #people-list { list-style: none; padding: 6px 20px; flex: 1; overflow-y: auto; }
 #people-list li { display: flex; align-items: center; gap: 12px; min-height: 58px; }
 #people-list .avatar { width: 38px; font-size: 16px; flex: none; }
-#people-list .avatar.ai { background: radial-gradient(circle at 34% 30%, #d4f7ec, var(--mint) 46%, #2d8fa0); }
 #people-list .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #people-list .icon { width: 20px; height: 20px; color: var(--dim); }
 .invite { padding: 14px 20px 18px; border-top: 1px solid var(--line); }
@@ -173,10 +154,6 @@ button.status { color: var(--text); background: var(--raised); min-height: 40px;
 @keyframes drop { from { opacity: 0; transform: translateY(-12px); } }
 @keyframes pop { from { opacity: 0; transform: scale(.94); } }
 @keyframes sheet { from { transform: translateY(100%); } }
-@keyframes flip { 0% { transform: rotateX(90deg); } }
-@keyframes breathe { 50% { transform: scale(1.08); } }
-@keyframes talk { 30% { transform: scale(1.22); } 60% { transform: scale(1.02); } 80% { transform: scale(1.14); } }
-@keyframes drift { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; } }
 @media (max-width: 359px) {
   .controls { gap: 5px; padding-left: 6px; padding-right: 6px; }

@@ -2,14 +2,13 @@ import { createServer } from "node:http";
 import { randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { WebSocketServer } from "ws";
-import { MAX_HUMANS, Room, codeChecker } from "./room.js";
+import { MAX_PEOPLE, Room } from "./room.js";
 
 const PUBLIC = new URL("../public/", import.meta.url);
 const FILES = {
   "/": ["index.html", "text/html"],
   "/app.js": ["app.js", "text/javascript"],
   "/mesh.js": ["mesh.js", "text/javascript"],
-  "/voice.js": ["voice.js", "text/javascript"],
   "/styles.css": ["styles.css", "text/css"],
   "/icon.svg": ["icon.svg", "image/svg+xml"],
 };
@@ -45,15 +44,11 @@ function limiter(max, ms) {
 }
 
 export function createApp({
-  ai,
-  aiName = "Claude",
-  overrideCode,
   iceServers = [{ urls: "stun:stun.l.google.com:19302" }],
   graceMs = 20_000,
   emptyMs = 10 * 60_000,
 }) {
   const rooms = new Map();
-  const isCode = codeChecker(overrideCode);
 
   const expire = (room) => {
     clearTimeout(room.expiry);
@@ -65,7 +60,7 @@ export function createApp({
     let id;
     do id = `${letters(3)}-${letters(4)}-${letters(3)}`;
     while (rooms.has(id));
-    const room = new Room(id, { ai, aiName, isCode, graceMs, onEmpty: expire });
+    const room = new Room(id, { graceMs, onEmpty: expire });
     rooms.set(id, room);
     expire(room);
     return room;
@@ -85,7 +80,7 @@ export function createApp({
       }
       if (req.method !== "GET" && req.method !== "HEAD") return json(405, { error: "Method not allowed" });
       if (path === "/healthz") return json(200, { ok: true });
-      if (path === "/api/config") return json(200, { aiName, iceServers });
+      if (path === "/api/config") return json(200, { iceServers });
       if (path.startsWith("/api/meetings/")) {
         const found = rooms.has(path.slice("/api/meetings/".length));
         return json(found ? 200 : 404, { found });
@@ -133,7 +128,7 @@ export function createApp({
         if (me) return;
         const name = cleanText(m.name, 40).replace(/\s+/g, " ");
         if (!name) return fail("Enter your name to join");
-        if (room.people.size >= MAX_HUMANS) return fail("This meeting is full");
+        if (room.people.size >= MAX_PEOPLE) return fail("This meeting is full");
         clearTimeout(room.expiry);
         me = room.join(ws, name, { mic: false, cam: false, screen: false, ...cleanState(m.state) });
         return;
@@ -146,7 +141,7 @@ export function createApp({
         case "say": {
           const text = cleanText(m.text, 2000);
           if (!text) break;
-          if (chatOk()) room.say(me, text, m.via === "voice" ? "voice" : "chat");
+          if (chatOk()) room.say(me, text);
           else room.send(me, { type: "notice", text: "You're sending messages too quickly", error: true });
           break;
         }
@@ -178,7 +173,6 @@ export function createApp({
     async close() {
       clearInterval(heartbeat);
       for (const r of rooms.values()) {
-        r.stopTurn();
         clearTimeout(r.expiry);
         for (const p of r.people.values()) clearTimeout(p.timer);
         r.people.clear();
