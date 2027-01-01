@@ -1,0 +1,10 @@
+require('./t.cjs')(async(p)=>{await p.evaluate(()=>{__hold=false;__g.R.shadowMap.enabled=false;const f=window.__pending;f&&requestAnimationFrame(f)});const tapon=async s=>{const b=await p.locator(s).boundingBox();await p.touchscreen.tap(b.x+20,b.y+20)};
+ await tapon('#mcred');await p.waitForTimeout(200);console.log('credits open',await p.evaluate(()=>document.getElementById('cred').classList.contains('on')),await p.evaluate(()=>onBack()),await p.evaluate(()=>__g.mode));await p.waitForTimeout(200);
+ await tapon('#j1');await p.waitForTimeout(1200);await tapon('#skip');await p.waitForTimeout(500);
+ const st=()=>p.evaluate(()=>({job:__g.job,x:+__g.P.x.toFixed(2),z:+__g.P.z.toFixed(2),yaw:+__g.P.yaw.toFixed(2),light:__g.P.light,cr:__g.P.crouch,mode:__g.mode,ban:__g.K.ban,audio:__g.S.c?.state}));console.log('start',await st());
+ const c=await p.context().newCDPSession(p);const t=(type,pts)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:pts});
+ await t('touchStart',[{x:180,y:320,id:1}]);await t('touchMove',[{x:180,y:270,id:1}]);await t('touchStart',[{x:180,y:270,id:1},{x:600,y:200,id:2}]);for(let i=1;i<9;i++){await t('touchMove',[{x:180,y:270,id:1},{x:600+i*12,y:200,id:2}]);await p.waitForTimeout(120)}await t('touchEnd',[]);console.log('walk+look',await st());
+ for(const id of['#bl','#bc','#bb']){await tapon(id);await p.waitForTimeout(200)}console.log('torch+crouch+banana',await st());
+ console.log('back',await p.evaluate(()=>onBack()),(await st()).mode,await p.evaluate(()=>onBack()),(await st()).mode);await p.evaluate(()=>onAppPause());await p.waitForTimeout(200);console.log('bg',await st());await p.evaluate(()=>{onAppResume();document.getElementById('pq').click()});await p.waitForTimeout(400);console.log('menu',await st(),'back@menu',await p.evaluate(()=>onBack()));
+ await tapon('#j2');await p.waitForTimeout(600);console.log('second job',await st());
+ console.log('voices decoded',await p.evaluate(async()=>{const n=76;for(let i=0;i<60&&Object.keys(__g.S.b).length<n;i++)await new Promise(r=>setTimeout(r,250));return Object.keys(__g.S.b).length}));},8340)
