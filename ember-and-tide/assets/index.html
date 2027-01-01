@@ -10,9 +10,18 @@
   <div class="opt"><span>Rivals</span><div class="seg" id="optCount"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
   <div class="opt"><span>Skill</span><div class="seg" id="optSkill"><button data-v="calm">Calm</button><button data-v="sharp">Sharp</button></div></div>
   <div class="opt"><span>Sound</span><div class="seg" id="optSound"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
-  <button class="main" id="start">Deal the cards</button>
+  <button class="main" id="start">Play the computer</button>
+  <div class="pair"><button id="host">Create online table</button><button id="join">Join a table</button></div>
   <button class="plain" id="how">How to play</button>
   <p id="record"></p>
+</section>
+<section id="lobby" class="screen" hidden>
+  <p class="tag">Table code</p><div id="lobbyCode"></div>
+  <button class="small" id="share">Share code</button>
+  <ul id="lobbyList"></ul>
+  <div><button class="plain" id="addBot">Add computer</button><button class="plain" id="dropBot">Remove computer</button></div>
+  <p id="lobbyNote" aria-live="polite"></p>
+  <button class="main" id="deal">Deal the cards</button><button class="plain" id="lobbyLeave">Leave table</button>
 </section>
 <section id="table" class="screen" hidden>
   <header><button class="plain" id="quit">Menu</button><div id="dir"></div><button class="plain" id="help">Rules</button></header>
@@ -24,5 +33,5 @@
   <div id="hand"></div>
 </section>
 <div id="sheet" hidden><div id="box"></div></div>
-<script src="engine.js"></script><script src="art.js"></script><script src="game.js"></script>
+<script src="engine.js"></script><script src="net.js"></script><script src="art.js"></script><script src="game.js"></script>
 </body></html>

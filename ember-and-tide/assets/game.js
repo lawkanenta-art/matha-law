@@ -1,10 +1,14 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var NPC = ['Wren', 'Moss', 'Kite'];
-  var store = { count: '2', skill: 'calm', sound: 'on', won: 0, played: 0, seen: false };
+  var store = { count: '2', skill: 'calm', sound: 'on', won: 0, played: 0, seen: false, name: '', id: '' };
   try { var s = JSON.parse(localStorage.getItem('ember-tide')); for (var k in s) store[k] = s[k]; } catch (e) {}
   function save() { try { localStorage.setItem('ember-tide', JSON.stringify(store)); } catch (e) {} }
 
+  var mode = 'solo', names = ['You'].concat(NPC), version = 0, last = null;
+  // Names come from other phones: keep letters, digits and spaces only.
+  function clean(n) { return String(n || '').replace(/[^\p{L}\p{N} ]/gu, '').trim().slice(0, 12) || 'Guest'; }
+  if (!store.id) { store.id = Net.random(12); save(); }
   var g = null, session = 0, busy = false, onClose = null;
   var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
@@ -33,7 +37,7 @@
   }
 
   // ---------- rendering ----------
-  function who(p) { return p === 0 ? 'You' : NPC[p - 1]; }
+  function who(p) { return p === 0 ? 'You' : names[p]; }
   function sparkDots(n) { var h = ''; for (var i = 0; i < 3; i++) h += '<i class="sp' + (i < n ? ' on' : '') + '"></i>'; return h; }
   function status(t) { $('status').textContent = t; }
   function myTurn() { return g && g.winner < 0 && g.turn === 0 && !busy; }
@@ -42,7 +46,7 @@
     $('rivals').innerHTML = g.players.slice(1).map(function (p, i) {
       var n = p.hand.length, mini = '';
       for (var j = 0; j < Math.min(n, 7); j++) mini += '<div>' + backSVG() + '</div>';
-      return '<div class="rival' + (g.turn === i + 1 && g.winner < 0 ? ' active' : '') + (n <= 2 ? ' low' : '') + '" id="r' + (i + 1) + '"><b>' + NPC[i] + '</b><div class="mini">' + mini + '</div><small>' + n + (n === 1 ? ' card' : ' cards') + '</small><div>' + sparkDots(p.sparks) + '</div></div>';
+      return '<div class="rival' + (g.turn === i + 1 && g.winner < 0 ? ' active' : '') + (n <= 2 ? ' low' : '') + '" id="r' + (i + 1) + '"><b>' + names[i + 1] + '</b><div class="mini">' + mini + '</div><small>' + n + (n === 1 ? ' card' : ' cards') + '</small><div>' + sparkDots(p.sparks) + '</div></div>';
     }).join('');
     var t = g.top();
     $('pile').innerHTML = cardSVG(t, t.e ? null : g.element);
@@ -99,48 +103,83 @@
   }
 
   // ---------- turns ----------
-  async function doPlay(c, element) {
-    var mySession = session, p = g.turn, from = rectOf(p, c);
+  function doPlay(c, element) {
+    if (mode === 'guest') return sendMove({ a: 'play', c: c.id, e: element || null });
+    var p = g.turn, from = rectOf(p, c);
     busy = true;
     var how = g.play(c, element);
-    playSound(c);
-    if (p === 0) renderHand(false);
-    await fly(cardSVG(c, c.e ? null : element), from, $('pile'));
-    if (mySession !== session) return;
-    var verb = p === 0 ? ' play ' : ' plays ', text = who(p) + verb + (c.e ? NAMES[c.e] + ' ' : '') + (c.n || NAMES[c.k]);
-    if (how === 'spark') text = who(p) + (p === 0 ? ' spend' : ' spends') + ' 3 sparks on ' + NAMES[c.e] + ' ' + c.n;
-    if (!c.e) text += ' and ' + (p === 0 ? 'choose ' : 'chooses ') + NAMES[element];
-    status(text + '.');
-    await nextTurn(mySession);
+    return show({ p: p, a: 'play', c: c, e: element, how: how }, from);
   }
-  async function doDraw() {
-    var mySession = session, p = g.turn;
+  function doDraw() {
+    if (mode === 'guest') return sendMove({ a: 'draw' });
     busy = true;
-    var r = g.drawCards(), n = r.cards.length;
-    tone([p === 0 ? 240 : 190], 0.1, 'sine');
-    for (var i = 0; i < Math.min(n, 3); i++) {
-      await fly(backSVG(), $('deck').getBoundingClientRect(), p ? $('r' + p) : $('hand'));
-      if (mySession !== session) return;
-    }
-    status(who(p) + (p === 0 ? ' draw ' : ' draws ') + n + (n === 1 ? ' card' : ' cards') + ' and gain' + (p ? 's' : '') + ' a spark.');
-    await nextTurn(mySession);
+    var p = g.turn, r = g.drawCards();
+    return show({ p: p, a: 'draw', n: r.cards.length });
+  }
+  function doKeep() {
+    if (mode === 'guest') return sendMove({ a: 'keep' });
+    busy = true;
+    var p = g.turn; g.keep();
+    return show({ p: p, a: 'keep' });
+  }
+  // Host and solo: tell guests, animate, move on.
+  async function show(ev, from) {
+    var mySession = session;
+    if (mode === 'host') { version++; last = ev; broadcast(); }
+    await animate(ev, from, mySession);
+    if (mySession === session) await nextTurn(mySession);
+  }
+  async function animate(ev, from, mySession) {
+    var p = ev.p, c = ev.c;
+    if (ev.a === 'play') {
+      playSound(c);
+      if (p === 0) renderHand(false);
+      await fly(cardSVG(c, c.e ? null : ev.e), from, $('pile'));
+      var text = who(p) + (p === 0 ? ' play ' : ' plays ') + (c.e ? NAMES[c.e] + ' ' : '') + (c.n || NAMES[c.k]);
+      if (ev.how === 'spark') text = who(p) + (p === 0 ? ' spend' : ' spends') + ' 3 sparks on ' + NAMES[c.e] + ' ' + c.n;
+      if (!c.e) text += ' and ' + (p === 0 ? 'choose ' : 'chooses ') + NAMES[ev.e];
+      if (mySession === session) status(text + '.');
+    } else if (ev.a === 'draw') {
+      tone([p === 0 ? 240 : 190], 0.1, 'sine');
+      for (var i = 0; i < Math.min(ev.n, 3); i++) {
+        await fly(backSVG(), $('deck').getBoundingClientRect(), p ? $('r' + p) : $('hand'));
+        if (mySession !== session) return;
+      }
+      status(who(p) + (p === 0 ? ' draw ' : ' draws ') + ev.n + (ev.n === 1 ? ' card' : ' cards') + ' and gain' + (p ? 's' : '') + ' a spark.');
+    } else status(who(p) + (p === 0 ? ' keep it.' : ' keeps the card.'));
+  }
+  function prompt() {
+    var t = $('status').textContent + ' ';
+    if (g.turn) return status(t + 'Waiting for ' + who(g.turn) + '.');
+    if (g.pending) status(t + 'Answer with Surge or Eclipse, or draw ' + g.pending + '.');
+    else if (g.drawn) status('It fits! Play the card you drew, or keep it.');
+    else if (!g.players[0].hand.some(function (c) { return g.can(c); })) status(t + 'Nothing fits, so tap the deck to draw.');
+    else status(t + 'Your turn.');
   }
   async function nextTurn(mySession) {
     if (g.winner >= 0) { render(); await wait(500); if (mySession === session) finish(); return; }
-    if (g.turn === 0) {
-      busy = false; render();
-      var t = $('status').textContent + ' ';
-      if (g.pending) status(t + 'Answer with Surge or Eclipse, or draw ' + g.pending + '.');
-      else if (g.drawn) status('It fits! Play the card you drew, or keep it.');
-      else if (!g.players[0].hand.some(function (c) { return g.can(c); })) status(t + 'Nothing fits, so tap the deck to draw.');
-      else status(t + 'Your turn.');
-      return;
+    busy = g.turn !== 0; render();
+    if (!busy) return prompt();
+    var seat = mode === 'host' ? seats[g.turn] : null;
+    if (seat && seat.id) {
+      prompt();
+      var v = version, since = Date.now();
+      seat.move = null;
+      while (true) {
+        await wait(80);
+        if (mySession !== session) return;
+        var mv = seat.move; seat.move = null;
+        if (mv && mv.v === v && tryMove(mv)) return;
+        // Gone quiet, or thinking for over a minute: the computer takes this turn.
+        if (seat.gone || Date.now() - seat.heard > AWAY || Date.now() - since > 60000) break;
+      }
+    } else {
+      await wait(window.THINK_MS || 950);
+      if (mySession !== session) return;
     }
-    busy = true; render();
-    await wait(950);
-    if (mySession !== session) return;
     var m = g.choose(store.skill === 'sharp');
     if (m) return doPlay(m.card, m.element);
+    if (g.drawn) return doKeep();
     return doDraw();
   }
   function tapCard(c, b) {
@@ -154,7 +193,7 @@
     sheet('<h2>Choose an element</h2><div class="els">' + Engine.ELEMENTS.map(function (e) {
       return '<button data-e="' + e + '" style="background:' + COLORS[e] + '">' + sigilSVG(e, '#171a2b') + NAMES[e] + '</button>';
     }).join('') + '</div><button class="plain" data-close>Cancel</button>');
-    $('box').querySelectorAll('[data-e]').forEach(function (x) { x.onclick = function () { closeSheet(); doPlay(c, x.dataset.e); }; });
+    $('box').querySelectorAll('[data-e]').forEach(function (x) { x.onclick = function () { var e = x.dataset.e; closeSheet(); if (myTurn() && g.players[0].hand.indexOf(c) >= 0 && g.can(c)) doPlay(c, e); }; });
   }
 
   // ---------- sheets and screens ----------
@@ -162,7 +201,7 @@
     $('box').innerHTML = html; $('sheet').hidden = false; onClose = closed || null; $('box').scrollTop = 0;
     $('box').querySelectorAll('[data-close]').forEach(function (b) { b.onclick = closeSheet; });
   }
-  function closeSheet() { $('sheet').hidden = true; var f = onClose; onClose = null; if (f) f(); }
+  function closeSheet() { $('sheet').hidden = true; $('box').innerHTML = ''; var f = onClose; onClose = null; if (f) f(); }
   function rules(then) {
     var row = function (c, t) { return '<div class="rule"><div>' + cardSVG(c) + '</div><span>' + t + '</span></div>'; };
     sheet('<h2>How to play</h2><p>Be first to empty your hand. Play a card that matches the top card\u2019s element, number or symbol. If nothing fits, draw one.</p>' +
@@ -177,27 +216,199 @@
     var won = g.winner === 0;
     store.played++; if (won) store.won++; save();
     tone(won ? [523, 659, 784, 1047] : [392, 330, 262], 0.22);
-    sheet('<h2>' + (won ? 'You win the round' : who(g.winner) + ' wins the round') + '</h2><p>' + (won ? 'Your hand is empty.' : 'You had ' + g.players[0].hand.length + ' left.') + ' You\u2019ve won ' + store.won + ' of ' + store.played + '.</p><button class="main" id="again">Play again</button><button class="plain" id="toMenu">Menu</button>');
-    $('again').onclick = function () { closeSheet(); start(); };
-    $('toMenu').onclick = function () { closeSheet(); menu(); };
+    var next = mode === 'guest' ? '<p>Waiting for ' + names[hostSeat] + ' to deal again.</p>' : '<button class="main" id="again">' + (mode === 'host' ? 'Deal again' : 'Play again') + '</button>';
+    sheet('<h2>' + (won ? 'You win the round' : who(g.winner) + ' wins the round') + '</h2><p>' + (won ? 'Your hand is empty.' : 'You had ' + g.players[0].hand.length + ' left.') + ' You\u2019ve won ' + store.won + ' of ' + store.played + '.</p>' + next + '<button class="plain" id="toMenu">' + (mode === 'solo' ? 'Menu' : 'Leave table') + '</button>');
+    if ($('again')) $('again').onclick = function () { closeSheet(); if (mode === 'host') deal(); else start(); };
+    $('toMenu').onclick = function () { closeSheet(); leave(); };
   }
   function start() {
-    session++; busy = false;
+    session++; busy = false; mode = 'solo'; names = ['You'].concat(NPC);
     g = new Engine.Game(+store.count + 1);
     g.turn = Math.floor(Math.random() * g.players.length);
     $('menu').hidden = true; $('table').hidden = false;
-    status(g.turn ? NPC[g.turn - 1] + ' starts.' : '');
+    status(g.turn ? names[g.turn] + ' starts.' : '');
     nextTurn(session);
   }
   function menu() {
     session++; g = null; busy = false;
-    $('table').hidden = true; $('menu').hidden = false;
+    $('table').hidden = $('lobby').hidden = true; $('menu').hidden = false;
     $('record').textContent = store.played ? 'Rounds won: ' + store.won + ' of ' + store.played : '';
   }
   function askQuit() {
-    sheet('<h2>Leave this round?</h2><p>It won\u2019t be saved.</p><button class="main" data-close>Keep playing</button><button class="plain" id="leave">Leave</button>');
-    $('leave').onclick = function () { closeSheet(); menu(); };
+    sheet('<h2>Leave this round?</h2><p>' + (mode === 'solo' ? 'It won\u2019t be saved.' : mode === 'host' ? 'This closes the table for everyone.' : 'The computer will play your cards.') + '</p><button class="main" data-close>Keep playing</button><button class="plain" id="leave">Leave</button>');
+    $('leave').onclick = function () { closeSheet(); leave(); };
   }
+
+  // ---------- online ----------
+  var AWAY = window.AWAY_MS || 20000, DECK = Engine.buildDeck();
+  var link = null, code = '', seats = [], bots = 0, hostSeat = 0, move = null, heardHost = 0, guestBusy = false, latest = null;
+
+  function leave() {
+    if (link) {
+      if (mode === 'host') seats.slice(1).forEach(function (s) { if (s.id) link.send(s.id, { t: 'closed' }); });
+      else link.send('host', { t: 'bye', id: store.id });
+      // Let the goodbye finish encrypting before the link closes.
+      var old = link; setTimeout(old.stop, 400);
+    }
+    link = null; move = null; latest = null; guestBusy = false; mode = 'solo'; menu();
+  }
+  function askName(title, withCode, go) {
+    sheet('<h2>' + title + '</h2><label>Your name<input id="inName" maxlength="12" autocomplete="off"></label>' +
+      (withCode ? '<label>Table code<input id="inCode" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="6 letters or numbers"></label>' : '') +
+      '<p id="inErr"></p><button class="main" id="inGo">' + (withCode ? 'Join' : 'Create table') + '</button><button class="plain" data-close>Cancel</button>');
+    $('inName').value = store.name;
+    $('inGo').onclick = function () {
+      if (!$('inName').value.trim()) { $('inErr').textContent = 'Enter a name first.'; return; }
+      var c = withCode ? $('inCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+      if (withCode && c.length !== 6) { $('inErr').textContent = 'The code has 6 letters or numbers.'; return; }
+      store.name = clean($('inName').value); save(); closeSheet(); go(c);
+    };
+  }
+  async function open(role, theCode) {
+    session++; mode = role; code = theCode; g = null; version = 0; last = null; latest = null; move = null; guestBusy = false;
+    bots = 0; seats = [{ name: store.name }]; heardHost = 0;
+    $('menu').hidden = true; $('lobby').hidden = false; lobby();
+    var mySession = session;
+    try {
+      var l = await Net.connect(code, role === 'host' ? 'host' : store.id, function (m) { if (link === l) (mode === 'host' ? hostGot : guestGot)(m); }, function () { if (link === l) { if (!g) lobby(); beat(); } });
+      if (mySession !== session) { l.stop(); return; }
+      link = l; lobby(); beat();
+    } catch (e) { menu(); sheet('<h2>Online play isn\u2019t available</h2><p>Update Android System WebView in the Play Store, then try again.</p><button class="main" data-close>OK</button>'); }
+  }
+  function lobby(note) {
+    var up = link && link.up(), host = mode === 'host', list = seats.map(function (s) { return s.name; });
+    if (host) for (var i = 0; i < bots; i++) list.push(NPC[i] + ' (computer)');
+    $('lobbyCode').textContent = code;
+    $('lobbyList').innerHTML = list.map(function (n) { return '<li>' + n + '</li>'; }).join('');
+    $('lobbyNote').textContent = note || (!up ? 'Connecting\u2026 check your internet if this takes long.' : host ? (list.length < 2 ? 'Share the code. Friends tap Join on their phone.' : 'Ready when you are. Up to 4 can play.') : heardHost ? 'You\u2019re in. Waiting for the host to deal.' : 'Looking for the table\u2026 check the code if this takes long.');
+    $('share').hidden = !host; $('addBot').hidden = !host || list.length >= 4; $('dropBot').hidden = !host || !bots;
+    $('deal').hidden = !host; $('deal').disabled = !up || list.length < 2;
+  }
+  function deal() {
+    if (mode !== 'host') return;
+    session++; busy = false;
+    // People who left between rounds lose their seat.
+    seats = seats.filter(function (s, i) { return !i || (s.id ? !s.gone : false); });
+    var bot = Math.min(bots, 4 - seats.length);
+    if (seats.length + bot < 2) bot = bots = 1;
+    for (var i = 0; i < bot; i++) seats.push({ name: NPC[i] });
+    names = seats.map(function (s) { return s.name; });
+    g = new Engine.Game(seats.length);
+    g.turn = Math.floor(Math.random() * seats.length);
+    version++; last = null; broadcast();
+    $('lobby').hidden = true; $('table').hidden = false;
+    status(who(g.turn) + (g.turn ? ' starts.' : ' start.'));
+    nextTurn(session);
+  }
+  // What one guest may see: their own cards, and counts for everyone else.
+  function viewFor(i) {
+    if (!g) return { t: 'lobby', names: seats.map(function (s) { return s.name; }).concat(NPC.slice(0, bots)) };
+    return {
+      t: 'state', v: version, seat: i, names: names, hand: g.players[i].hand.map(function (c) { return c.id; }),
+      counts: g.players.map(function (p) { return p.hand.length; }), sparks: g.players.map(function (p) { return p.sparks; }),
+      top: g.top().id, el: g.element, turn: g.turn, dir: g.dir, pending: g.pending, win: g.winner,
+      drawn: g.drawn && g.turn === i ? g.drawn.id : -1,
+      last: last && { p: last.p, a: last.a, c: last.c ? last.c.id : -1, e: last.e || null, n: last.n || 0, how: last.how || '' }
+    };
+  }
+  function broadcast() { if (link) seats.forEach(function (s, i) { if (i && s.id && !s.gone) link.send(s.id, viewFor(i)); }); }
+  function hostGot(m) {
+    if (typeof m.id !== 'string' || !/^[A-Z0-9]{12}$/.test(m.id)) return;
+    var s = seats.filter(function (x) { return x.id === m.id; })[0];
+    if (m.t === 'hi') {
+      if (!s) {
+        if (g) return link.send(m.id, { t: 'no', why: 'That round has already started. Ask for a new table.' });
+        if (seats.length + bots >= 4) return link.send(m.id, { t: 'no', why: 'That table is full.' });
+        s = { id: m.id, name: clean(m.name) }; seats.push(s); tone([440, 660], 0.1);
+      }
+      var back = s.gone; s.gone = false; s.heard = Date.now();
+      if (!g) { lobby(); broadcast(); } else if (back) broadcast();
+    } else if (s && m.t === 'move') { s.heard = Date.now(); s.move = m; }
+    else if (s && m.t === 'bye') {
+      if (g) s.gone = true; else { seats.splice(seats.indexOf(s), 1); lobby(); broadcast(); }
+    }
+  }
+  // Apply a guest's move if it's legal. Returns true if it was.
+  function tryMove(m) {
+    if (m.a === 'play') {
+      var c = g.players[g.turn].hand.filter(function (x) { return x.id === m.c; })[0];
+      if (!c || !g.can(c) || (!c.e && Engine.ELEMENTS.indexOf(m.e) < 0)) return false;
+      doPlay(c, m.e); return true;
+    }
+    if (m.a === 'draw' && !g.drawn) { doDraw(); return true; }
+    if (m.a === 'keep' && g.drawn) { doKeep(); return true; }
+    return false;
+  }
+  function sendMove(m) {
+    m.t = 'move'; m.id = store.id; m.v = version; move = m; busy = true;
+    if (link) link.send('host', m);
+  }
+  function guestGot(m) {
+    heardHost = Date.now();
+    if (m.t === 'lobby' && Array.isArray(m.names)) { if (!g) { seats = m.names.slice(0, 4).map(function (n) { return { name: clean(n) }; }); lobby(); } }
+    else if (m.t === 'no' || m.t === 'closed') {
+      var why = m.t === 'no' ? String(m.why) : 'The host closed the table.';
+      leave(); sheet('<h2>Back to the menu</h2><p id="why"></p><button class="main" data-close>OK</button>'); $('why').textContent = why;
+    } else if (m.t === 'state' && m.v > version && (!latest || m.v > latest.v) && okState(m)) { latest = m; if (!guestBusy) guestApply(); }
+  }
+  function okState(m) {
+    var n = Array.isArray(m.names) ? m.names.length : 0, idx = function (x) { return Number.isInteger(x) && x >= 0 && x < n; };
+    return n >= 2 && n <= 4 && idx(m.seat) && idx(m.turn) && (m.win === -1 || idx(m.win)) && DECK[m.top] && Engine.ELEMENTS.indexOf(m.el) >= 0 &&
+      [m.counts, m.sparks].every(function (a) { return Array.isArray(a) && a.length === n && a.every(Number.isInteger); }) &&
+      Array.isArray(m.hand) && m.hand.every(function (i) { return DECK[i]; }) && Number.isInteger(m.pending) &&
+      (!m.last || (idx(m.last.p) && Number.isInteger(m.last.n) && (m.last.a !== 'play' || (DECK[m.last.c] && (DECK[m.last.c].e || Engine.ELEMENTS.indexOf(m.last.e) >= 0)))));
+  }
+  async function guestApply() {
+    guestBusy = true;
+    var mySession = session;
+    while (latest) {
+      var m = latest, n = m.names.length, mine = function (p) { return (p - m.seat + n) % n; }, fresh = !g || g.winner >= 0;
+      latest = null; version = m.v; move = null; busy = true;
+      names = m.names.map(function (_, i) { return clean(m.names[(i + m.seat) % n]); }); hostSeat = mine(0);
+      // Each phone shows its own player first, in the same playing order.
+      var ng = Object.create(Engine.Game.prototype);
+      ng.players = m.names.map(function (_, i) { var s = (i + m.seat) % n; return { sparks: m.sparks[s], hand: i ? new Array(Math.min(96, Math.max(0, m.counts[s]))).fill(0) : m.hand.map(function (c) { return DECK[c]; }) }; });
+      ng.pile = [DECK[m.top]]; ng.element = m.el; ng.turn = mine(m.turn); ng.dir = m.dir < 0 ? -1 : 1;
+      ng.pending = m.pending; ng.winner = m.win < 0 ? -1 : mine(m.win); ng.drawn = DECK[m.drawn] || null;
+      if (fresh) {
+        onClose = null; closeSheet(); $('lobby').hidden = true; $('table').hidden = false;
+        g = ng; status(ng.winner < 0 ? who(ng.turn) + (ng.turn ? ' starts.' : ' start.') : '');
+      } else if (m.last) {
+        var ev = { p: mine(m.last.p), a: m.last.a, c: DECK[m.last.c], e: m.last.e, n: m.last.n, how: m.last.how };
+        await animate(ev, ev.a === 'play' ? rectOf(ev.p, ev.c) : null, mySession);
+        if (mySession !== session) return;
+      }
+      g = ng;
+      if (latest) continue;
+      busy = g.turn !== 0; render();
+      if (g.winner >= 0) { busy = true; finish(); } else prompt();
+    }
+    guestBusy = false;
+  }
+  // Repeats cover lost messages and show who is still here.
+  function beat() {
+    if (!link) return;
+    if (mode === 'host') {
+      if (!g) { var n = seats.length; seats = seats.filter(function (s, i) { return !i || Date.now() - s.heard < AWAY; }); if (n !== seats.length) lobby(); }
+      broadcast();
+    } else {
+      link.send('host', { t: 'hi', id: store.id, name: store.name });
+      if (move) link.send('host', move);
+      if (g && g.winner < 0 && Date.now() - heardHost > 9000) status('Connection lost. Trying to reconnect\u2026');
+      else if (g && /^Connection lost/.test($('status').textContent) && !guestBusy) { status(''); prompt(); }
+    }
+  }
+  setInterval(beat, 2500);
+  $('host').onclick = function () { askName('Create a table', false, function () { open('host', Net.random(6)); }); };
+  $('join').onclick = function () { askName('Join a table', true, function (c) { open('guest', c); }); };
+  $('deal').onclick = deal; $('lobbyLeave').onclick = leave;
+  $('addBot').onclick = function () { if (seats.length + bots < 4) bots++; lobby(); broadcast(); };
+  $('dropBot').onclick = function () { bots = Math.max(0, bots - 1); lobby(); broadcast(); };
+  $('share').onclick = function () {
+    var t = 'Join my Ember & Tide table! Code: ' + code;
+    if (window.Phone) Phone.share(t); else if (navigator.share) navigator.share({ text: t }).catch(function () {});
+  };
+
   [['optCount', 'count'], ['optSkill', 'skill'], ['optSound', 'sound']].forEach(function (o) {
     var bs = $(o[0]).querySelectorAll('button');
     var paint = function () { bs.forEach(function (b) { var on = b.dataset.v === store[o[1]]; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); };
@@ -212,12 +423,13 @@
     if (g.drawn) return status('You already drew. Play it or keep it.');
     doDraw();
   };
-  $('keep').onclick = function () { if (myTurn() && g.drawn) { busy = true; g.keep(); status('You keep it.'); nextTurn(session); } };
+  $('keep').onclick = function () { if (myTurn() && g.drawn) doKeep(); };
   window.addEventListener('resize', function () { if (g) render(); });
   // Android back button. Returns true when the game handled it.
   window.onBack = function () {
-    if (!$('sheet').hidden) { if (g && g.winner >= 0) { closeSheet(); menu(); } else closeSheet(); return true; }
+    if (!$('sheet').hidden) { if (g && g.winner >= 0) { closeSheet(); leave(); } else closeSheet(); return true; }
     if (g) { if (g.winner < 0) askQuit(); return true; }
+    if (!$('lobby').hidden) { leave(); return true; }
     return false;
   };
   window.__game = function () { return g; };
