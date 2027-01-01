@@ -53,3 +53,7 @@ On other hosts, build the `Dockerfile` and set `HOST_PASSWORD`, `TRUST_PROXY=1` 
 ## Tests
 
 `npm test`
+
+## Android app
+
+`android/` is a small app that opens the hosted chat full screen. `android/build.sh https://your-link` builds `orbi.apk` with that link built in; without a link, the app asks for it on first start. Keep the generated `orbi.keystore`: updates only install over the old app if they are signed with the same key.

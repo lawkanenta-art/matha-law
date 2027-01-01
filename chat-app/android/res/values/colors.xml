@@ -1,0 +1,6 @@
+<resources>
+  <color name="bg">#FFFFFF</color>
+  <color name="text">#16181D</color>
+  <color name="accent">#3D5AFE</color>
+  <bool name="light">true</bool>
+</resources>

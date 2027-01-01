@@ -1,0 +1,11 @@
+<resources>
+  <string name="app_name">Orbi</string>
+  <string name="server_url"></string>
+  <string name="setup_title">Connect to your chat</string>
+  <string name="setup_hint">https://your-link</string>
+  <string name="setup_button">Connect</string>
+  <string name="setup_error">Enter a link that starts with https://</string>
+  <string name="offline">Can\'t reach the chat. Check your connection.</string>
+  <string name="retry">Try again</string>
+  <string name="change">Change link</string>
+</resources>
