@@ -160,3 +160,30 @@ video.mirror { transform: scaleX(-1); }
   .ctl { width: 44px; height: 44px; }
   .ctl.leave { width: 52px; }
 }
+
+/* ---- gradient buttons */
+:root {
+  --g1: linear-gradient(#44ee4f, #45c93f, #47a431, #487e20, #4d5a15);
+  --g2: linear-gradient(#49eaa7, #49e9a9, #5bdb8e, #74c76b, #8ab448);
+  --g3: linear-gradient(#c6790d, #ac6d0c, #936510, #835f13, #735b15);
+  --g4: linear-gradient(#b48a14, #a89127, #a09720, #919719, #899817);
+  --g5: linear-gradient(#f79905, #e28f03, #ce8304, #b87a03, #a46e01);
+  --g6: linear-gradient(#0e8366, #069b73, #08bc8c, #13daa3, #2aeab9);
+  --g7: linear-gradient(#ee0074, #e500f0, #8900fd, #6500fa, #3b00ee);
+  --g8: linear-gradient(#49d5ec, #43c1be, #40ac92, #389a61, #358530);
+}
+.ctl, .ctl.active { color: #0b1210; border-radius: 50%; }
+.ctl:hover, .primary:hover, #composer button:hover { filter: brightness(1.12); }
+.ctl[data-act="mic"] { background: var(--g1); }
+.ctl[data-act="cam"] { background: var(--g2); }
+.ctl[data-act="screen"] { background: var(--g5); }
+.ctl[data-act="chat"] { background: var(--g6); }
+.ctl[data-act="people"] { background: var(--g8); }
+.ctl.leave, .ctl.leave:hover { background: var(--g7); color: #fff; width: 50px; border-radius: 50%; }
+/* muted or camera off: brown, with a white crossed-out icon */
+.ctl.off { background: var(--g3); color: #fff; border-radius: 50%; }
+.ctl.active { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
+.ctl .dot { background: var(--text); }
+.primary, .primary:hover { background: var(--g2); color: #0b1210; }
+#composer button { background: var(--g4); color: #0b1210; border-radius: 50%; }
+@media (max-width: 359px), (max-height: 480px) { .ctl.leave { width: 44px; } }
