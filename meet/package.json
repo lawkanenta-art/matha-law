@@ -1,0 +1,19 @@
+{
+  "name": "parley",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Video meetings with an AI participant",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "ws": "^8.23.4"
+  }
+}
