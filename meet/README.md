@@ -24,10 +24,10 @@ Meetings live in memory on one server process. They end when the server restarts
 
 ```sh
 cd android
-./gradlew assembleRelease -Pkeystore=/path/to/key.jks -PkeystorePassword=...
+gradle assembleRelease -Pkeystore=/path/to/key.jks -PkeystorePassword=...
 ```
 
-Add `-PserverUrl=https://your-site` to build in the address. The keystore needs a key named `parley`. An update installs over an older version only if both were signed with the same key.
+You need Gradle 8.13 or newer, JDK 17 or newer, and the Android SDK. Add `-PserverUrl=https://your-site` to build in the address. The keystore needs a key named `parley`. An update installs over an older version only if both were signed with the same key.
 
 ## Settings
 
