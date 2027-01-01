@@ -4,10 +4,12 @@
 
 const LANES = ["mic", "cam", "screen"];
 const KINDS = ["audio", "video", "video"];
+const RETRY_MS = 5000;
+const MAX_TRIES = 6;
 
 export class Mesh {
-  constructor({ iceServers, signal, onMedia }) {
-    Object.assign(this, { iceServers, signal, onMedia });
+  constructor({ iceServers, signal, onMedia, onStuck }) {
+    Object.assign(this, { iceServers, signal, onMedia, onStuck });
     this.peers = new Map();
     this.tracks = { mic: null, cam: null, screen: null };
   }
@@ -38,7 +40,17 @@ export class Mesh {
     const peer = this.peers.get(id);
     if (!peer) return;
     this.peers.delete(id);
+    clearTimeout(peer.timer);
     peer.pc.close();
+  }
+
+  /** After our own connection dropped, messages may have been lost: nudge every call that isn't up. */
+  nudge() {
+    for (const peer of this.peers.values()) {
+      if (peer.pc.connectionState === "connected") continue;
+      if (peer.caller) this.#offer(peer, true);
+      else this.signal(peer.id, { restart: true });
+    }
   }
 
   closeAll() {
@@ -52,10 +64,14 @@ export class Mesh {
 
   #create(id, caller) {
     const pc = new RTCPeerConnection({ iceServers: this.iceServers });
-    const peer = { id, pc, caller, lanes: null, waiting: [], chain: Promise.resolve() };
+    const peer = { id, pc, caller, lanes: null, waiting: [], offerNo: 0, tries: 0, timer: 0, chain: Promise.resolve() };
     this.peers.set(id, peer);
     pc.onicecandidate = (e) => e.candidate && this.signal(id, { ice: e.candidate });
     pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "connected") {
+        peer.tries = 0;
+        clearTimeout(peer.timer);
+      }
       if (pc.connectionState !== "failed") return;
       if (caller) this.#offer(peer, true);
       else this.signal(id, { restart: true });
@@ -74,22 +90,28 @@ export class Mesh {
   }
 
   async #offer(peer, iceRestart = false) {
+    clearTimeout(peer.timer);
+    if (++peer.tries > MAX_TRIES) return this.onStuck(peer.id);
+    const n = ++peer.offerNo;
+    // Phones lose messages when an app is in the background, so keep calling until it connects.
+    peer.timer = setTimeout(() => peer.pc.connectionState !== "connected" && this.#offer(peer, true), RETRY_MS);
     try {
       await peer.pc.setLocalDescription(await peer.pc.createOffer({ iceRestart }));
-      this.signal(peer.id, { sdp: peer.pc.localDescription });
+      this.signal(peer.id, { sdp: peer.pc.localDescription, n });
     } catch (e) {
       console.warn("offer", e);
     }
   }
 
-  async #handle(peer, { sdp, ice, restart }) {
+  async #handle(peer, { sdp, n, ice, restart }) {
     const { pc } = peer;
     if (sdp) {
+      if (sdp.type === "answer" && n !== peer.offerNo) return; // answers an older offer
       await pc.setRemoteDescription(sdp);
       if (sdp.type === "offer") {
         if (!peer.lanes) this.#attach(peer);
         await pc.setLocalDescription(await pc.createAnswer());
-        this.signal(peer.id, { sdp: pc.localDescription });
+        this.signal(peer.id, { sdp: pc.localDescription, n });
       }
       for (const c of peer.waiting.splice(0)) await pc.addIceCandidate(c);
     } else if (ice) {

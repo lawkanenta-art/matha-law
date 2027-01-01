@@ -141,8 +141,88 @@ function setTrack(lane, track) {
 // Each lane counts its requests, so a slow permission prompt can't undo a later tap.
 const requests = { mic: 0, cam: 0 };
 
+// ---- telling people when they can't be heard, or can't hear
+
+let micProblem = null; // null, "blocked", "missing", "browser" or "failed"
+let micSlow = false;
+let micSlowTimer = 0;
+let soundBlocked = false;
+
+// Browsers built into other apps usually can't use the microphone.
+const IN_APP = /Snapchat|Instagram|FBAN|FBAV|FB_IAB|Messenger|TikTok|musical_ly|BytedanceWebview|Twitter|Line\//i.test(navigator.userAgent);
+const ANDROID = /Android/.test(navigator.userAgent);
+
+const micLive = () => on.mic && !!tracks.mic;
+
+function noteMicError(e) {
+  micProblem =
+    IN_APP || !navigator.mediaDevices
+      ? "browser"
+      : e?.name === "NotAllowedError"
+        ? "blocked"
+        : e?.name === "NotFoundError"
+          ? "missing"
+          : "failed";
+}
+
+/** Watches for a permission prompt that is never answered, or never shown. */
+function watchMic() {
+  clearTimeout(micSlowTimer);
+  micSlow = false;
+  if (on.mic && !tracks.mic) micSlowTimer = setTimeout(() => { micSlow = on.mic && !tracks.mic; drawAlert(); }, 4000);
+  drawAlert();
+}
+
+function drawAlert() {
+  const openInChrome = ["Open in Chrome", () => (location.href = `intent://${location.host}${location.pathname}#Intent;scheme=${location.protocol.slice(0, -1)};package=com.android.chrome;end`)];
+  const copyLink = ["Copy link", () => copy(location.href, "Link copied. Paste it into your browser.")];
+  const retry = ["Try again", () => setMic(true)];
+  let view = null;
+  if (soundBlocked && inMeeting) view = ["You can't hear the others yet", "Your browser is holding back the sound.", ["Turn on sound", playSound]];
+  else if (micProblem === "browser" || (micSlow && IN_APP))
+    view = ["Others can't hear you", `This app's built-in browser can't use the microphone. Open the meeting in ${ANDROID ? "Chrome" : "Safari or Chrome"}.`, ...(ANDROID ? [openInChrome] : []), copyLink];
+  else if (micProblem === "blocked")
+    view = ["Others can't hear you", "The microphone is blocked. Allow it in the settings for this site or app, then try again.", retry, copyLink];
+  else if (micProblem === "missing") view = ["Others can't hear you", "No microphone was found.", retry];
+  else if (micProblem === "failed") view = ["Others can't hear you", "The microphone couldn't start. Another app may be using it.", retry];
+  else if (micSlow) view = ["Others can't hear you yet", "Allow the microphone when your phone asks.", retry, copyLink];
+
+  const key = JSON.stringify(view);
+  for (const box of $$(".alert")) {
+    if (box.key === key) continue;
+    box.key = key;
+    box.hidden = !view;
+    if (!view) continue;
+    const [title, text, ...actions] = view;
+    const row = el("div");
+    for (const [label, run] of actions) {
+      const b = el("button", "", label);
+      b.type = "button";
+      b.onclick = run;
+      row.append(b);
+    }
+    box.replaceChildren(el("b", "", title), el("p", "", text), row);
+  }
+  if (inMeeting) layout();
+}
+
+function playSound() {
+  soundBlocked = false;
+  for (const t of tiles.values()) if (t.audio?.srcObject) play(t.audio);
+  drawAlert();
+}
+
+function play(audio) {
+  audio.play().catch((e) => {
+    if (e.name !== "NotAllowedError") return; // replaced by a newer stream
+    soundBlocked = true;
+    drawAlert();
+  });
+}
+
 /** Ask for both at once, so people see a single permission prompt. */
 async function startMedia() {
+  watchMic();
   if (on.mic && on.cam) {
     const mic = ++requests.mic;
     const cam = ++requests.cam;
@@ -152,6 +232,7 @@ async function startMedia() {
       else s.getAudioTracks()[0].stop();
       if (cam === requests.cam) setTrack("cam", s.getVideoTracks()[0]);
       else s.getVideoTracks()[0].stop();
+      micProblem = null;
       return changed();
     } catch {
       // One of them is missing or blocked: try each alone.
@@ -166,6 +247,8 @@ async function startMedia() {
 async function setMic(want) {
   const req = ++requests.mic;
   on.mic = want;
+  micProblem = null;
+  watchMic();
   if (tracks.mic) tracks.mic.enabled = want;
   else if (want) {
     try {
@@ -175,7 +258,7 @@ async function setMic(want) {
     } catch (e) {
       if (req !== requests.mic) return;
       on.mic = false;
-      toast(mediaError(e, "Microphone"), true);
+      noteMicError(e);
     }
   }
   changed();
@@ -194,7 +277,7 @@ async function setCam(want) {
     } catch (e) {
       if (req !== requests.cam) return;
       on.cam = false;
-      toast(mediaError(e, "Camera"), true);
+      if (micProblem !== "browser") toast(mediaError(e, "Camera"), true);
     }
   }
   changed();
@@ -230,8 +313,9 @@ function stopMedia() {
 /** Something local changed: redraw and tell the others. */
 function changed() {
   drawControls();
+  watchMic();
   if (!inMeeting) return;
-  send({ type: "state", state: { mic: on.mic, cam: on.cam, screen: on.screen } });
+  send({ type: "state", state: { mic: micLive(), cam: on.cam, screen: on.screen } });
   drawPeople();
 }
 
@@ -252,7 +336,7 @@ function connect() {
       room,
       token,
       name: $("#name").value,
-      state: { mic: on.mic, cam: on.cam, screen: on.screen },
+      state: { mic: micLive(), cam: on.cam, screen: on.screen },
     });
   sock.onmessage = (e) => sock === ws && receive(JSON.parse(e.data));
   sock.onclose = () => {
@@ -277,6 +361,7 @@ function receive(m) {
       token = m.token;
       startedAt = Date.now() - m.elapsed;
       for (const id of m.call) mesh.call(id);
+      if (m.resumed) mesh.nudge();
       changed();
       break;
     case "roster":
@@ -383,7 +468,7 @@ function drawPeople() {
   for (const p of people) {
     const mine = p.id === self;
     const t = tiles.get(p.id) || makeTile(p.id);
-    const state = mine ? on : p;
+    const state = mine ? { ...on, mic: micLive() } : p;
     const media = remote.get(p.id);
     t.who.textContent = mine ? `${p.name} (you)` : p.name;
     t.muted.style.display = state.mic ? "none" : "";
@@ -392,7 +477,10 @@ function drawPeople() {
     const source = !state.cam ? null : mine ? tracks.cam : media?.cam;
     attach(t.video, source);
     t.video.hidden = !source;
-    if (t.audio) attach(t.audio, media?.mic);
+    if (t.audio && media?.mic && t.audio.source !== media.mic) {
+      attach(t.audio, media.mic);
+      play(t.audio);
+    }
   }
 
   const sharer = people.find((p) => (p.id === self ? on.screen : p.screen));
@@ -407,7 +495,7 @@ function drawPeople() {
     const a = el("span", "avatar", initial(p.name));
     a.setAttribute("aria-hidden", "true");
     li.append(a, el("span", "who", p.id === self ? `${p.name} (you)` : p.name));
-    const state = p.id === self ? on : p;
+    const state = p.id === self ? { ...on, mic: micLive() } : p;
     li.append(icon(state.mic ? "mic" : "mic-off"), icon(state.cam ? "cam" : "cam-off"));
     return li;
   });
@@ -494,6 +582,10 @@ function enter() {
       remote.set(id, streams);
       drawPeople();
     },
+    onStuck(id) {
+      const name = people.find((p) => p.id === id)?.name;
+      if (name) toast(`Couldn't connect to ${name}. Try the same Wi-Fi, or turn off any VPN.`, true);
+    },
   });
   for (const lane of ["mic", "cam", "screen"]) mesh.setTrack(lane, tracks[lane]);
   meter.ctx?.resume(); // needs a tap on some phones
@@ -518,13 +610,18 @@ function teardown() {
   $("#tiles").replaceChildren();
   $("#toasts").replaceChildren();
   attach($("#stage-video"), null);
+  soundBlocked = micSlow = false;
+  clearTimeout(micSlowTimer);
+  drawAlert();
   if (panel) openPanel(panel);
   $(".ctl .dot").hidden = true;
 }
 
-async function copyInvite() {
-  const url = `${location.origin}/m/${room}`;
-  const text = `Join my Parley meeting\n${url}\nMeeting ID: ${room}`;
+function copyInvite() {
+  return copy(`Join my Parley meeting\n${location.origin}/m/${room}\nMeeting ID: ${room}`, "Invitation copied");
+}
+
+async function copy(text, done) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -534,9 +631,9 @@ async function copyInvite() {
     t.select();
     const ok = document.execCommand("copy");
     t.remove();
-    if (!ok) return toast(`Couldn't copy. Share this link: ${url}`, true);
+    if (!ok) return toast(`Couldn't copy. Share this link: ${location.origin}/m/${room}`, true);
   }
-  toast("Invitation copied");
+  toast(done);
 }
 
 const ACTIONS = {

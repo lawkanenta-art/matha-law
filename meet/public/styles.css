@@ -187,3 +187,12 @@ video.mirror { transform: scaleX(-1); }
 .primary, .primary:hover { background: var(--g2); color: #0b1210; }
 #composer button { background: var(--g4); color: #0b1210; border-radius: 50%; }
 @media (max-width: 359px), (max-height: 480px) { .ctl.leave { width: 44px; } }
+
+/* ---- "others can't hear you" */
+.alert { background: #ffc9ca; color: #40090b; border-radius: 14px; padding: 12px 14px; animation: rise .3s var(--ease); flex: none; }
+#meeting > .alert { margin: 0 12px 10px; }
+.alert b { display: block; }
+.alert p { font-size: 15px; }
+.alert div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.alert button { min-height: 44px; padding: 0 16px; border-radius: 11px; background: #40090b; color: #fff; font-weight: 600; }
+.alert button + button { background: none; color: inherit; border: 1.5px solid #40090b; }
