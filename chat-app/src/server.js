@@ -5,7 +5,14 @@ import { createApp } from './app.js';
 const root = join(import.meta.dirname, '..');
 if (existsSync(join(root, '.env'))) process.loadEnvFile(join(root, '.env'));
 
-const dataDir = process.env.DATA_DIR || join(root, 'data');
+// Railway sets these itself, so a deployment there needs no extra configuration.
+const onRailway = Boolean(process.env.RAILWAY_ENVIRONMENT_ID || process.env.RAILWAY_PROJECT_ID);
+const volume = process.env.RAILWAY_VOLUME_MOUNT_PATH;
+if (onRailway && !volume && !process.env.DATA_DIR) {
+  console.warn('WARNING: no volume is attached. All chats will be lost on the next deploy.');
+}
+
+const dataDir = process.env.DATA_DIR || volume || join(root, 'data');
 mkdirSync(dataDir, { recursive: true });
 
 const app = await createApp({
@@ -13,13 +20,16 @@ const app = await createApp({
   appName: process.env.APP_NAME || undefined,
   hostPassword: process.env.HOST_PASSWORD || undefined,
   codeHash: process.env.ACTIVATION_CODE_HASH || undefined,
-  trustProxy: process.env.TRUST_PROXY === '1',
+  trustProxy: onRailway || process.env.TRUST_PROXY === '1',
+  ipHeader: onRailway ? 'x-real-ip' : undefined,
 });
 
 const port = Number(process.env.PORT) || 3000;
 app.server.listen(port, () => {
-  console.log(`Chat app:  http://localhost:${port}/`);
-  console.log(`Console:   http://localhost:${port}/console`);
+  const domain = process.env.RAILWAY_PUBLIC_DOMAIN;
+  const origin = domain ? `https://${domain}` : `http://localhost:${port}`;
+  console.log(`Chat app:  ${origin}/`);
+  console.log(`Console:   ${origin}/console`);
   if (app.generatedPassword) console.log(`Console password (shown once, save it): ${app.generatedPassword}`);
 });
 

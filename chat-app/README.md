@@ -36,9 +36,19 @@ If `HOST_PASSWORD` is empty, a password is generated and printed on the first st
 - To change the code, run `npm run hash-code` and put the result in `.env` as `ACTIVATION_CODE_HASH`. Do this if the default code has been shared.
 - Sessions use HttpOnly, SameSite cookies, and only token hashes are stored. Messages are stored unencrypted in `data/chat.db`.
 
-## Put it online
+## Put it online with Railway
 
-GitHub Pages can't run this, because it needs a server. Use any host that runs Node with a persistent disk and HTTPS, then set `HOST_PASSWORD`, `TRUST_PROXY=1` and `DATA_DIR` (a folder on that disk). Run a single instance.
+GitHub Pages can't run this, because it needs a server. On [railway.com](https://railway.com), button names may differ slightly:
+
+1. Sign in with GitHub, create a project from a GitHub repo and pick `matha-law`.
+2. In the service's **Settings → Source**, set **Root Directory** to `/chat-app` and the branch to the one that contains this folder.
+3. In **Variables**, add `HOST_PASSWORD` (10 or more characters). `APP_NAME` is optional.
+4. Attach a **Volume** to the service with the mount path `/data`. Without it, every deploy erases the chats.
+5. Deploy, then generate a public domain in **Settings → Networking**.
+
+The app is at that domain and your side is at `/console`. Keep one replica.
+
+On other hosts, build the `Dockerfile` and set `HOST_PASSWORD`, `TRUST_PROXY=1` and `DATA_DIR` (a folder on a persistent disk).
 
 ## Tests
 

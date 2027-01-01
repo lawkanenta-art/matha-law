@@ -28,7 +28,7 @@ class HttpError extends Error {
 }
 
 export async function createApp({
-  dbPath = ':memory:', appName = 'Orbi', hostPassword, codeHash = DEFAULT_CODE_HASH, trustProxy = false,
+  dbPath = ':memory:', appName = 'Orbi', hostPassword, codeHash = DEFAULT_CODE_HASH, trustProxy = false, ipHeader = 'x-forwarded-for',
 } = {}) {
   const store = openStore(dbPath);
 
@@ -115,7 +115,7 @@ export async function createApp({
   // ---------- request helpers ----------
   const isHttps = (req) => Boolean(req.socket.encrypted) || (trustProxy && req.headers['x-forwarded-proto'] === 'https');
   const ipOf = (req) =>
-    (trustProxy && req.headers['x-forwarded-for']?.split(',').at(-1).trim()) || req.socket.remoteAddress;
+    (trustProxy && req.headers[ipHeader]?.split(',').at(-1).trim()) || req.socket.remoteAddress;
   const cookieOf = (req, name) =>
     req.headers.cookie?.split(/;\s*/).find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1);
   const setCookie = (req, res, name, value, maxAgeMs) =>

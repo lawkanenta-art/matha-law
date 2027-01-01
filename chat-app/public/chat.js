@@ -229,13 +229,15 @@ export function startChat({ prefix, hooks }) {
   }
 
   let loadSeqPending = false;
-  function renderThread() {
+  function renderThread(keepPlace = false) {
+    const top = el.scroll.scrollTop;
     stopReveal();
     el.thread.replaceChildren(...state.messages.map(messageNode));
     el.earlier.hidden = !state.more;
     renderEmpty();
     renderThinking();
-    scrollToEnd(false);
+    if (keepPlace) el.scroll.scrollTop = top;
+    else scrollToEnd(false);
   }
 
   function renderThinking() {
@@ -328,14 +330,18 @@ export function startChat({ prefix, hooks }) {
       const { messages, more } = await api('GET', `/chats/${id}/messages`);
       if (seq !== loadSeq) return;
       loadSeqPending = false;
+      // A reconnect reloads the open chat; someone reading further up should stay where they are.
+      const reading = !changed && !nearEnd();
       const sent = new Set(messages.map((m) => m.clientId));
       const unsent = state.messages.filter((m) => m.status && !sent.has(m.clientId));
-      state.messages = [...messages, ...unsent];
-      state.more = more;
+      const firstId = messages[0]?.id;
+      const older = reading && more ? state.messages.filter((m) => m.id < firstId) : [];
+      state.messages = [...older, ...messages, ...unsent];
+      if (!older.length) state.more = more;
       const last = state.messages.findLast((m) => m.kind === 'text');
       state.waiting = Boolean(last?.mine && last.role === 'user' && last.status !== 'failed');
       if (chat()) chat().unread = 0;
-      renderThread();
+      renderThread(reading);
       renderList();
     } catch (error) {
       if (seq !== loadSeq) return;
