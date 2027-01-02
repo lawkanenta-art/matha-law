@@ -1,12 +1,12 @@
 // Voices are recorded samples (www/v); effects, ambience and music are synthesised at run time.
 export class Sound{
   constructor(){this.ok=false;this.vol=.9}
-  init(){if(this.ok){this.c.resume();return}const c=this.c=new (window.AudioContext||window.webkitAudioContext)();this.ok=true;
+  init(){if(this.ok){this.c.resume();return}const c=this.c=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});this.ok=true;
     this.master=c.createGain();this.master.gain.value=this.vol;const cp=c.createDynamicsCompressor();cp.threshold.value=-14;cp.ratio.value=6;this.master.connect(cp).connect(c.destination);
-    const n=this.n=c.createBuffer(1,c.sampleRate*3,c.sampleRate),d=n.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    const ir=c.createBuffer(2,c.sampleRate*2.6,c.sampleRate);for(let k=0;k<2;k++){const q=ir.getChannelData(k);let lp=0;for(let i=0;i<q.length;i++){const t=i/c.sampleRate;const a=Math.min(.9,.25+t*.5);lp=lp*a+(Math.random()*2-1)*(1-a);q[i]=lp*Math.exp(-t*2.7)*(t<.012?0:1)}for(const e of[.017,.031,.047,.068])q[(e+k*.004)*c.sampleRate|0]+=.5}
+    this.n=this.noiseBuf(c.sampleRate);const il=this.lite?1:2.6,ch=this.lite?1:2;
+    const ir=c.createBuffer(ch,c.sampleRate*il,c.sampleRate);for(let k=0;k<ch;k++){const q=ir.getChannelData(k);let lp=0;for(let i=0;i<q.length;i++){const t=i/c.sampleRate;const a=Math.min(.9,.25+t*.5);lp=lp*a+(Math.random()*2-1)*(1-a);q[i]=lp*Math.exp(-t*(this.lite?5:2.7))*(t<.012?0:1)}for(const e of[.017,.031,.047,.068])q[(e+k*.004)*c.sampleRate|0]+=.5}
     this.rev=c.createConvolver();this.rev.buffer=ir;const rg=c.createGain();rg.gain.value=.9;this.rev.connect(rg).connect(this.master);
-    const ws=c.createWaveShaper(),cv=new Float32Array(1024);for(let i=0;i<1024;i++)cv[i]=Math.tanh((i/512-1)*5);ws.curve=cv;this.curve=cv;
+    
     this.ambient()}
   noise(loop){const s=this.c.createBufferSource();s.buffer=this.n;s.loop=!!loop;s.playbackRate.value=.9+Math.random()*.2;return s}
   out(pos,g=1,wet=.35,dist=1.6){const c=this.c,G=c.createGain();G.gain.value=g;let e=G;if(pos){const p=c.createPanner();p.panningModel=this.lite?'equalpower':'HRTF';p.distanceModel='inverse';p.refDistance=dist;p.rolloffFactor=1.25;p.positionX.value=pos.x;p.positionY.value=pos.y??1.4;p.positionZ.value=pos.z;G.connect(p);e=p;G.pan=p}e.connect(this.master);const w=c.createGain();w.gain.value=wet;e.connect(w).connect(this.rev);return G}
@@ -55,8 +55,19 @@ export class Sound{
   buzz(pos){if(!this.ok)return;const o=this.out(pos,.25,.2,1);this.tone(o,'sawtooth',120,120,.3,.002,.08);this.burst(o,'highpass',3000,1,.5,.001,.04)}
   power(){if(!this.ok)return;const o=this.out(null,.9,.8);this.door(null,1);this.tone(o,'sawtooth',28,100,.3,1.2,1.6);this.tone(o,'sawtooth',56,200,.12,1.4,1.5);this.burst(o,'lowpass',900,1,.6,1,1.4)}
 
-  async load(ids,cb){this.raw={};this.b={};await Promise.all(ids.map(async k=>{this.raw[k]=await(await fetch('v/'+k+'.mp3')).arrayBuffer();cb&&cb()}))}
-  async decode(){if(this.dec)return;this.dec=1;for(const k in this.raw){try{this.b[k]=await this.c.decodeAudioData(this.raw[k])}catch(e){console.error('audio',k,e)}}this.raw={}}
+  // Everything is made ready while the loading bar runs: voices are decoded and every effect is rendered to a short recording,
+  // so that playing a sound later is one small node instead of dozens.
+  async load(ids,cb){this.b={};const dc=new OfflineAudioContext(1,1,32000);await Promise.all(ids.map(async k=>{const r=await(await fetch('v/'+k+'.mp3')).arrayBuffer();try{this.b[k]=await dc.decodeAudioData(r)}catch(e){console.error('audio',k,e)}cb&&cb()}));await this.bake()}
+  noiseBuf(rate){const n=new AudioBuffer({length:rate*3,numberOfChannels:1,sampleRate:rate}),d=n.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return n}
+  async bake(){const R=32000,cv=new Float32Array(1024);for(let i=0;i<1024;i++)cv[i]=Math.tanh((i/512-1)*5);this.curve=cv;const n=this.noiseBuf(R);this.fx={};this.raw_={};
+    const P=Sound.prototype,render=(name,args,dur)=>{const c=new OfflineAudioContext(1,dur*R|0,R),k=Object.create(P);let first=0;Object.assign(k,{ok:true,c,n,curve:cv,lp:{x:0,z:0},out(pos,g=1){const G=c.createGain();first||=g||1;G.gain.value=g/first;G.connect(c.destination);return G}});P[name].apply(k,args);return c.startRendering()};
+    // name: [seconds, takes, arguments of each kind, which kind a call wants]
+    const T={step:[.25,4,[[{g:1}],[{g:1,p:1.15}]],a=>a[0].p>1?1:0],bare:[.4,3],click:[.2,1],ui:[.2,1],pickup:[.75,1],paper:[.5,2],door:[1.4,2,[[null,0],[null,1]],a=>a[1]?1:0],locked:[.4,1],hit:[.7,2],heart:[.5,1,[[1]]],breath:[.8,2,[[1,1],[0,1]],a=>a[0]?0:1],clank:[2.7,4],drip:[.15,2],buzz:[.2,1],power:[3,1],stinger:[1.6,1],swipe:[.35,2],whistle:[.9,1,[[1],[0]],a=>a[0]?0:1],boing:[.8,1],thud:[.7,2],trombone:[2.6,1],tada:[1.5,1],squeak:[.3,1],pizz:[.35,1,[0,1,2,3,4,5,6,7].map(i=>[i]),a=>a[0]%8],bell:[.4,3,[[null,1]]],growl:[1.8,2]};
+    const probe=Object.create(P);Object.assign(probe,{ok:true,lp:null,c:{currentTime:0},out(pos,g=1,wet=.35,dist=1.6){throw{pos,g,wet,dist}}});
+    await Promise.all(Object.entries(T).map(async([name,[dur,takes,kinds=[[]],pick=()=>0]])=>{const B=await Promise.all(kinds.map(a=>Promise.all(Array.from({length:takes},()=>render(name,a,dur)))));
+      this[name]=(...a)=>{if(!this.ok)return;let o;probe.lp=this.lp;try{P[name].apply(probe,a)}catch(e){if(!('wet'in e))throw e;o=e}const l=B[pick(a)],s=this.c.createBufferSource();s.buffer=l[Math.random()*l.length|0];if(takes>1)s.playbackRate.value=.95+Math.random()*.1;s.connect(this.out(o.pos,o.g,o.wet,o.dist));s.start()}}));
+    // one 16-beat loop of the party song
+    const q=60/112;this.song=await render('disco',[null,16*q+.05],16*q);this.disco=(pos,dur)=>{if(!this.ok)return;const o=this.out(pos,.75,.35,4.5),s=this.c.createBufferSource();s.buffer=this.song;s.loop=true;s.connect(o);s.start();s.stop(this.c.currentTime+dur);return o}}
   vox(k,pos,g=1,wet=.45,dist=3.2){if(!this.ok||!this.b[k])return;const s=this.c.createBufferSource();s.buffer=this.b[k];if(pos)s.playbackRate.value=.94+Math.random()*.1;s.connect(this.out(pos,g,wet,dist));s.start();return s}
   bell(pos,g){if(!this.ok)return;const o=this.out(pos,g*.5,.6,3);for(let i=0;i<3;i++){const d=i*.045+Math.random()*.03,f=2350+Math.random()*420;for(const[k,a]of[[1,.3],[1.47,.18],[2.09,.1],[2.56,.06]])this.tone(o,'sine',f*k,f*k*.999,a,.001,.16,d)}}
   ratchet(n=7){if(!this.ok)return;const o=this.out(null,.55,.2);for(let i=0;i<n;i++){this.burst(o,'bandpass',2100+i*130,5,1.3,.001,.022,i*.075);this.burst(o,'lowpass',420,2,.9,.001,.03,i*.075+.01)}}
@@ -68,10 +79,10 @@ export class Sound{
   boing(pos,g=.7){if(!this.ok)return;const o=this.out(pos,g,.3,4),s=this.tone(o,'triangle',95,240,.9,.004,.55);const l=this.c.createOscillator(),a=this.c.createGain();l.frequency.setValueAtTime(26,this.c.currentTime);l.frequency.linearRampToValueAtTime(9,this.c.currentTime+.5);a.gain.value=55;l.connect(a).connect(s.frequency);l.start();l.stop(this.c.currentTime+.7)}
   thud(pos){if(!this.ok)return;const o=this.out(pos,1.3,.5,4);this.burst(o,'lowpass',140,1.5,4,.002,.25);this.tone(o,'sine',90,35,1.5,.003,.3);for(let i=0;i<5;i++)this.burst(o,'bandpass',1200+Math.random()*2000,6,.5,.001,.08,.08+Math.random()*.4)}
   brass(f,t,d,g,o,slide=1){const c=this.c,s=c.createOscillator(),b=this.filt('lowpass',900,2),G=c.createGain(),l=c.createOscillator(),lg=c.createGain();s.type='sawtooth';s.frequency.setValueAtTime(f,t);s.frequency.linearRampToValueAtTime(f*slide,t+d);l.frequency.value=5.5;lg.gain.value=f*.022;l.connect(lg).connect(s.frequency);b.frequency.setValueAtTime(400,t);b.frequency.linearRampToValueAtTime(1500,t+.08);b.frequency.linearRampToValueAtTime(600,t+d);this.env(G.gain,t,[[0,0],[.04,g],[d*.8,g*.8],[d,0]]);s.connect(b).connect(G).connect(o);for(const x of[s,l]){x.start(t);x.stop(t+d)}}
-  trombone(){if(!this.ok)return;const o=this.out(null,.6,.5),t=this.c.currentTime+.05;[[233,.34],[220,.34],[208,.34],[196,1.25]].forEach(([f,d],i)=>this.brass(f,t+i*.38,d,.5,o,i==3?.93:1))}
+  trombone(){if(!this.ok)return;const o=this.out(null,.6,.5),t=this.c.currentTime+.005;[[233,.34],[220,.34],[208,.34],[196,1.25]].forEach(([f,d],i)=>this.brass(f,t+i*.38,d,.5,o,i==3?.93:1))}
   tada(){if(!this.ok)return;const o=this.out(null,.45,.6),t=this.c.currentTime+.03;for(const f of[262,330,392])this.brass(f,t,.16,.28,o);for(const f of[349,440,523,698])this.brass(f,t+.22,1.1,.25,o)}
   squeak(pos,g=.5){if(!this.ok)return;const o=this.out(pos,g,.3,3);this.tone(o,'sine',900,1500,.5,.01,.07);this.tone(o,'sine',1400,800,.45,.01,.09,.09)}
   pizz(i){if(!this.ok)return;const f=[196,233,262,294,262,233,220,208][i%8],o=this.out(null,.32,.4);this.tone(o,'triangle',f,f*.995,.8,.003,.2);this.tone(o,'sine',f*2,f*2,.25,.002,.09)}
   cue(j,pos,g){if(j==0)this.bell(pos,g);else if(j==1)this.squeak(pos,g*.55);else if(this.ok){const o=this.out(pos,g*.7,.3,3);this.burst(o,'bandpass',700,2,1.4,.002,.05);this.burst(o,'bandpass',1500,2,.8,.002,.05,.07)}}
-  disco(pos,dur){if(!this.ok)return;const c=this.c,o=this.out(pos,.75,.35,4.5),q=60/112,t0=c.currentTime+.1,bass=[55,55,65.4,55,49,49,58.3,61.7],mel=[440,0,523,587,0,523,440,392,440,0,523,659,587,523,0,392];const n=dur/q|0;for(let b=0;b<n;b++){const d=b*q+.1;this.tone(o,'sine',140,42,1.3,.002,.16,d);if(b%2)this.burst(o,'bandpass',1900,1,1,.002,.12,d);this.burst(o,'highpass',7000,1,.35,.001,.04,d+q/2);for(const k of[0,.5,.75])this.tone(o,'sawtooth',bass[(b>>1)%8]*(k==.5?2:1),bass[(b>>1)%8]*(k==.5?2:1),.22,.004,.12,d+k*q);for(const h of[0,1]){const f=mel[(b*2+h)%16];if(f){this.tone(o,'square',f,f,.09,.004,.15,d+h*q/2);this.tone(o,'square',f*1.5,f*1.5,.04,.004,.12,d+h*q/2)}}}return o}
+  disco(pos,dur){if(!this.ok)return;const c=this.c,o=this.out(pos,.75,.35,4.5),q=60/112,bass=[55,55,65.4,55,49,49,58.3,61.7],mel=[440,0,523,587,0,523,440,392,440,0,523,659,587,523,0,392];const n=dur/q|0;for(let b=0;b<n;b++){const d=b*q;this.tone(o,'sine',140,42,1.3,.002,.16,d);if(b%2)this.burst(o,'bandpass',1900,1,1,.002,.12,d);this.burst(o,'highpass',7000,1,.35,.001,.04,d+q/2);for(const k of[0,.5,.75])this.tone(o,'sawtooth',bass[(b>>1)%8]*(k==.5?2:1),bass[(b>>1)%8]*(k==.5?2:1),.22,.004,.12,d+k*q);for(const h of[0,1]){const f=mel[(b*2+h)%16];if(f){this.tone(o,'square',f,f,.09,.004,.15,d+h*q/2);this.tone(o,'square',f*1.5,f*1.5,.04,.004,.12,d+h*q/2)}}}return o}
 }

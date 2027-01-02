@@ -115,10 +115,12 @@ let fv=0,ft=0,fr=1;function fade(a,b,t){fv=a;ft=b;fr=Math.abs(a-b)/t}
 // ---- voices and subtitles: one line at a time, in game time
 let tq=[],cur=null,note_=0;const once=(k,st=1)=>{if(K.seen[k])return false;K.seen[k]=1;return true};
 function talk(...a){tq.push(...a)}
+// something just happened: say it now and drop older chatter (anything the queue still had to do is done at once)
+function react(...a){const todo=tq.filter(f=>typeof f=='function');hush_();for(const f of todo)f();tq.unshift(...a)}
 function hush_(){tq=[];if(cur){try{cur.s?.stop()}catch{}cur=null}$('sub').classList.remove('on')}
 function speech(dt){if(cur){cur.t-=dt;if(cur.c?.length>1&&cur.T-cur.t>cur.c[0][1]){cur.c.shift();sub(nm(cur.c[0][2]),cur.c[0][0],0)}if(cur.t>0)return;cur=null;$('sub').classList.remove('on')}
   if(!tq.length){if(note_>0){note_-=dt;if(note_<=0)$('sub').classList.remove('on')}return}const k=tq.shift();if(typeof k=='function'){k();return speech(0)}if(typeof k=='number'){cur={t:k};return}
-  const l=LINES[k],pos=l[1]=='big'?{x:E1.x,z:E1.z,y:1.2}:null;cur={t:l[3]+.35,k,r:l[1]=='phone'||l[1]=='app',s:S.vox(k,pos,pos?1.5:1,l[1]=='big'||l[1]=='ghost'?.35:.06,5)};note_=0;cur.T=cur.t;cur.c=chunks(l);sub(nm(l[0]),cur.c[0][0])}
+  const l=LINES[k],pos=l[1]=='big'?{x:E1.x,z:E1.z,y:1.2}:null;cur={t:l[3]+.18,k,r:l[1]=='phone'||l[1]=='app',s:S.vox(k,pos,pos?1.5:1,l[1]=='big'||l[1]=='ghost'?.35:.06,5)};note_=0;cur.T=cur.t;cur.c=chunks(l);sub(nm(l[0]),cur.c[0][0])}
 // long speeches are shown a sentence or two at a time, in step with the voice
 function chunks(l){const o=[''];for(const s of l[2].match(/[^.!?]+[.!?]+/g)||[l[2]]){const t=s.trim();if(o.at(-1)&&o.at(-1).length+t.length>78)o.push(t);else o[o.length-1]+=(o.at(-1)?' ':'')+t}let n=0;return o.map(t=>{n+=t.length;return[t,l[3]*n/l[2].length,l[0]]})}
 const nm=w=>w=='Monster'?['Gerald','Kevin','Brenda'][G.job]:w;
@@ -130,14 +132,14 @@ function goal(){if(G.end)return'';const l=left(),J=G.L.J;if(!l.length)return J.g
 function hud(){const g=goal();if(G.gl!=g){G.gl=g;$('fz').textContent=g;$('top').classList.remove('sh');void $('top').offsetWidth;$('top').classList.add('sh')}$('bn').textContent=K.ban;$('bb').style.opacity=K.ban?1:.4}
 const buzz=v=>{try{navigator.vibrate?.(v)}catch{}};
 const INTRO=[['a1','a2','a3','a4'],['b1','b2','b3','b4'],['c1','c2']],GREET=[['a5','a6','a7','a8'],['b5','b6'],['c6','c7']],TIP=['a12','b10','c11'],GOT={milk:'a9',teddy:'a10',book:'a11',form1:'b7',form2:'b8',form3:'b9',dip:'c8',napkins:'c9',drink:'c10'},SHOUT=[['aa','ab','ac'],['ba','bb','bc'],['ca','cb','cc']];
-function start(j){S.init();S.decode();S.music?.disconnect?.();goFull();hush_();timers.length=0;if(G.job!=j)loadJob(j);world();spawn();hud();show(null);G.mode='play';last=performance.now();G.intro=1;G.playing=false;$('skip').classList.add('on');fv=ft=1;talk(.6,...INTRO[j].slice(0,2),.3,begin)}
+function start(j){S.init();S.music?.disconnect?.();goFull();hush_();timers.length=0;if(G.job!=j)loadJob(j);world();spawn();hud();show(null);G.mode='play';last=performance.now();G.intro=1;G.playing=false;$('skip').classList.add('on');fv=ft=1;talk(.6,...INTRO[j].slice(0,2),.3,begin)}
 function begin(){if(!G.intro)return;G.intro=0;G.playing=true;$('skip').classList.remove('on');hush_();fade(1,0,2);S.door({x:P.x,z:P.z+1.5},true);const r=INTRO[G.job].slice(2);talk(1,...(r.length?r:['c3','c4','c5']))}
 // ---- the monster notices you
 function wake(){if(G.awake||G.end)return;G.awake=1;if(cur&&tq.length)tq=tq.filter(k=>typeof k=='string'&&INTRO[G.job].includes(k)||['c4','c5'].includes(k));S.boing({x:E1.x,y:1.5,z:E1.z});
   talk(...GREET[G.job],()=>{if(E1.state=='statue'&&!G.end){E1.last={x:P.x,z:P.z};E1.arr=0;E1.screamed=9;E1.set('hunt')}},4,()=>{if(once('tip'))talk(TIP[G.job])})}
 G.onSpotted=()=>{S.stinger(.3);S.boing({x:E1.x,y:1.5,z:E1.z},.5)};
 let shoutI=0;G.bark=(s,d)=>{if(s=='chase'){const k=SHOUT[G.job][shoutI++%3];if(!cur&&!tq.length)talk(k);else S.vox('g2',{x:E1.x,z:E1.z,y:2},.7)}else if(['patrol','search','hunt'].includes(s)&&d<18){if(Math.random()<.4&&!cur&&!tq.length)talk(SHOUT[G.job][shoutI++%3]);else S.vox(Math.random()<.5?'g2':'g1',{x:E1.x,z:E1.z,y:2},.55)}};
-G.onSlip=()=>{G.st.slips++;const p={x:E1.x,z:E1.z,y:1};S.whistle(0,p);later(.45,()=>{S.thud(p);G.shake(.5);buzz([40,30,90])});stars.visible=true;later(.7,()=>{if(!G.end&&!G.dead){hush_();talk('e2',G.st.slips==1?'d5':G.st.slips%2?'d1':'e3')}});later(3.8,()=>{stars.visible=false})};
+G.onSlip=()=>{G.st.slips++;const p={x:E1.x,z:E1.z,y:1};S.whistle(0,p);later(.45,()=>{S.thud(p);G.shake(.5);buzz([40,30,90])});stars.visible=true;later(.55,()=>{if(!G.end&&!G.dead){react('e2',G.st.slips==1?'d5':G.st.slips%2?'d1':'e3')}});later(3.8,()=>{stars.visible=false})};
 function drop(){if(!G.playing||G.dead||P.hidden||G.end)return;if(!K.ban){say('No bananas. Look for a bunch on the floor.');return}K.ban--;G.st.used++;V.act=1;const g=liteTree(mk.peel());const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw),q={x:P.x+fx*.35,z:P.z+fz*.35};G.L.collide(q,.2);g.position.set(q.x,0,q.z);g.scale.setScalar(1.25);itemG.add(g);peels.push({x:q.x,z:q.z,obj:g,t:.15});S.whistle(1,null);hud()}
 // ---- interaction
 let target=null;
@@ -155,7 +157,7 @@ function interact(){if(!G.playing||G.dead)return;const a=target,L=G.L;if(!a)retu
   if(a.t=='goal'){ending();return}
   const i=a.i;itemG.remove(i.obj);if(i.star)itemG.remove(i.star);items.splice(items.indexOf(i),1);S.pickup();V.act=1;
   if(i.k=='bunch'){K.ban+=2;S.squeak(null,.4);say('2 bananas. Drop one and run over it. No wait, the other way round.',3);hud();return}
-  K.got[i.k]=1;hud();if(i.k=='teddy')S.squeak(null);if(cur&&!tq.length)hush_();talk(GOT[i.k]);if(!G.awake)wake();else noise(20)}
+  K.got[i.k]=1;hud();if(i.k=='teddy')S.squeak(null);react(GOT[i.k]);if(!G.awake)wake();else noise(20)}
 const timers=[];const later=(t,f)=>timers.push({t,f});
 function noise(v){if(G.awake)E1.hear(G,P.x,P.z,v)}
 function lure(m){if(['statue','gone','kill','menu','sit','slip'].includes(E1.state)||G.end)return;const p=G.L.path(E1.x,E1.z,m.fx,m.fz);if(p&&p.len<40){E1.mb=m;E1.busy=0;E1.door=null;E1.state='';E1.set('lure');E1.arr=0;hush_();talk('e1')}}
@@ -240,16 +242,16 @@ let cullT=0;const vis_=new Set();function cull(dt){cullT-=dt;if(cullT>0)return;c
 // ---- loop
 let last=0,acc=0,fc=0,hudT=0,evT=6,hb=0;
 let slow=0,good=0,cap=1.25,warm=4;
-function loop(now){requestAnimationFrame(loop);if(LITE&&now-last<10)return;const raw=(now-last)/1000;last=now;if(raw>1||G.mode=='pause'){if(G.mode!='menu'&&raw<=1&&!G.pdrawn){render();G.pdrawn=1}return}G.pdrawn=0;step(Math.min(raw,.05));render();
+function loop(now){requestAnimationFrame(loop);if(LITE&&now-last<10)return;const raw=(now-last)/1000;last=now;if(raw>1||G.mode=='pause'){if(G.mode!='menu'&&raw<=1&&!G.pdrawn){render();G.pdrawn=1}return}G.pdrawn=0;G.real=Math.min(raw,.5);step(Math.min(raw,.05));G.real=0;render();
   acc+=raw;if(++fc>=(LITE?30:45)){const ms=acc/fc*1000;acc=fc=0;G.ms=ms;if(G.mode!='play'||G.noAdapt||warm-->0)return;if(LITE)pace(ms);else if(ms>24){if(scale>.6){scale-=.1;resize()}else if(!G.lowFur){G.lowFur=1;hush.setShells(4)}}}}
 // keep close to 60 frames a second: two slow half-seconds in a row lower the resolution, a long smooth stretch raises it again, never past a size that was already too much
 function pace(ms){if(ms>19.5){good=0;if(++slow<2&&ms<30)return;slow=0;if(scale>.6){cap=Math.min(cap,scale-.05);scale=Math.max(.55,scale-(ms>30?.2:.1))}else if(!G.lowFur){G.lowFur=1;hush.setShells(2);return}else return}else{slow=0;if(ms>17.6||++good<12||scale+.1>cap)return;good=0;scale+=.1}cfg.sc=scale;saveCfg();resize();warm=1}
 function step(dt){G.time+=dt;const t=G.time;pu.time.value=t;
   if(G.mode=='menu'){E1.pose(G,dt,false);hush.tick(dt);E1.t+=dt;G.disco=1;const m=G.L.J.menu;cam.position.set(m[0]-.9+Math.sin(t*.13)*.1,1.35+Math.sin(t*.4)*.012,m[1]+3.1);cam.rotation.set(.0+Math.sin(t*.21)*.006,.0+Math.sin(t*.17)*.02,Math.sin(t*.3)*.006);lamps(dt);torch(dt);doors(dt);cull(dt);pu.dark.value=1;VR.visible=VL.visible=VP.visible=false;return}
   if(G.mode!='play'&&G.mode!='dead'&&G.mode!='win')return;
-  if(G.mode=='play')speech(dt);
+  if(G.mode=='play')speech(G.real||dt);
   if(G.intro){pu.dark.value=0;player(0);VR.visible=VL.visible=false;return}
-  for(let i=timers.length-1;i>=0;i--){timers[i].t-=dt}for(const x of timers.filter(x=>x.t<=0)){timers.splice(timers.indexOf(x),1);if(!G.dead)x.f()}
+  for(let i=timers.length-1;i>=0;i--){timers[i].t-=Math.min(.2,G.real||dt)}for(const x of timers.filter(x=>x.t<=0)){timers.splice(timers.indexOf(x),1);if(!G.dead)x.f()}
   if(G.dead){G.dead+=dt;const e=E1,q=G.dead;e.root.visible=true;e.pose(G,dt,false);hush.tick(dt);const fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),h=hush.face,near=lerp(1.5,.62,clamp(q*q*8,0,1))-.14*clamp(q-.5,0,1),cy=1.62;
     e.root.position.x+=P.x+fx*near-h.x;e.root.position.z+=P.z+fz*near-h.z;e.root.position.y+=(cy-.02-h.y)*clamp(q*7,0,1);e.root.updateMatrixWorld(true);
     const s=.05*Math.max(0,1.8-q);cam.position.set(P.x,lerp(P.y,cy,clamp(q*7,0,1)),P.z);cam.rotation.set(lerp(P.pitch,0,clamp(q*9,0,1))+(Math.random()-.5)*s,P.yaw+(Math.random()-.5)*s,(Math.random()-.5)*s*2);
